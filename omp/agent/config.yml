@@ -57,7 +57,7 @@ dev:
 mcp:
   notifications: true
 plan:
-  defaultOnStartup: false
+  defaultOnStartup: true
   autosave: true
 task:
   enableLsp: true
@@ -526,4 +526,5 @@ statusLine:
     - git
     - pr
     - context_pct
-    - usage
+    - status
+  showHookStatus: false

@@ -1,5 +1,6 @@
 - Never force-push, rewrite shared history, delete repos/branches/projects/data, or destroy infra; stop and report instead. Pushing, PRs, merges, and deploys are allowed.
-- Every behavior change and bug fix ships with a test that fails without it. This is an explicit request.
+- Every behavior change and bug fix ships with a test that fails without it.
 - Never skip, focus, weaken, or silence tests, types, or lint to get green. No stubs, TODOs, or placeholders.
-- Smallest change that fully solves it; follow the repo's conventions and formatter.
+- Smallest change that fully solves it; follow the repo's conventions and formatter. Edit only the files your task owns.
 - Report exactly which checks ran and their results; never claim unverified behavior.
+- As a subagent, end with a verdict (PASS, ISSUES or BLOCKED) and evidence as `file:line` or command output; never paste whole files. If your brief lacks the files you own or the check that means done, reply BLOCKED naming what is missing.
