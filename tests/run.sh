@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# End-to-end tests for bin/sync and bin/install against a fixture ~/.omp.
+# Never touches the real ~/.omp: HOME and all targets point into a temp dir.
+# Checks are eval'd strings, so single-quoted expansions are intentional.
+# shellcheck disable=SC2016,SC2034
+set -euo pipefail
+
+src=$(cd "$(dirname "$0")/.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+fails=0
+pass() { printf 'ok   %s\n' "$1"; }
+fail() {
+	printf 'FAIL %s\n' "$1"
+	fails=$((fails + 1))
+}
+check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
+
+export HOME=$t/home
+export TMPDIR=$t/tmp
+mkdir -p "$HOME" "$TMPDIR"
+git config --global user.name test
+git config --global user.email test@example.com
+git config --global init.defaultBranch main
+
+# --- fixture ~/.omp ---------------------------------------------------------
+o=$HOME/.omp
+a=$o/agent
+mkdir -p "$a/rules" "$a/extensions" "$a/sessions/-x" "$a/skills/cloudflare-security-audit" \
+	"$a/managed-skills/security-gate" "$a/managed-skills/project-tab" "$a/managed-skills/omp-config-guardrails" \
+	"$a/managed-skills/unlisted" "$o/plugins"
+echo "# guidelines" >"$a/AGENTS.md"
+echo "- rule" >"$a/RULES.md"
+echo "advisors: []" >"$a/WATCHDOG.yml"
+printf 'bash:\n  patterns:\n    - match: rm -rf %s*\n      approval: deny\n' "$HOME" >"$a/config.yml"
+echo "rule" >"$a/rules/r.md"
+echo "export default () => {}" >"$a/extensions/e.ts"
+printf '#!/bin/sh\n' >"$a/skills/cloudflare-security-audit/run.sh"
+chmod +x "$a/skills/cloudflare-security-audit/run.sh"
+echo "skill" >"$a/skills/cloudflare-security-audit/SKILL.md"
+echo "x" >"$a/skills/cloudflare-security-audit/notes.bak-1"
+for s in security-gate project-tab omp-config-guardrails unlisted; do
+	printf -- '---\nname: %s\nx-omp-provenance:\n  generator: manage_skill\n  sessions:\n    - 0000-session\n---\n\nbody\n' "$s" \
+		>"$a/managed-skills/$s/SKILL.md"
+done
+echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
+echo "db" >"$a/agent.db"
+cat >"$a/mcp.json" <<'EOF'
+{"mcpServers":{
+ "github":{"type":"http","url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"!printf 'Bearer %s' \"$(gh auth token)\""}},
+ "acme":{"type":"stdio","command":"acme-mcp","env":{"ACME_KEY":"literal-value-123","REGION":"${REGION}"},"auth":{"type":"oauth","credentialId":"c1"}},
+ "vercel":{"type":"http","url":"https://mcp.vercel.com","oauth":{"scope":"openid","clientSecret":"s3"}}
+}}
+EOF
+cat >"$o/marketplaces.json" <<'EOF'
+{"version":1,"marketplaces":[{"name":"tob","sourceType":"github","sourceUri":"trailofbits/skills"},{"name":"cdmx","sourceType":"github","sourceUri":"cdmx-in/security-review"}]}
+EOF
+cat >"$o/plugins/installed_plugins.json" <<'EOF'
+{"version":2,"plugins":{"fp-check@tob":[{"scope":"user","version":"1.0.5"}],"security-audit@cdmx":[{"scope":"user","version":"1.3.0"}]}}
+EOF
+echo '{"dependencies":{"omp-model-profile":"0.2.4"}}' >"$o/plugins/package.json"
+
+# --- repo copy with a bare remote ------------------------------------------
+r=$t/repo
+git init -q --bare "$t/remote.git"
+git clone -q "$t/remote.git" "$r" 2>/dev/null
+cp -R "$src/bin" "$src/skills" "$src/templates" "$r/"
+git -C "$r" add -A
+git -C "$r" commit -qm init
+git -C "$r" push -q origin main
+
+# --- sync -------------------------------------------------------------------
+out=$("$r/bin/sync" --dry-run 2>&1)
+check "dry run reports changes" '[[ $out == *"would change"* ]]'
+check "dry run writes nothing" '[[ ! -e $r/omp ]]'
+
+"$r/bin/sync" >"$t/sync.log" 2>&1 || { cat "$t/sync.log"; fail "sync runs"; }
+m=$r/omp/agent
+check "home path redacted to __HOME__" 'grep -q "rm -rf __HOME__\*" "$m/config.yml" && ! grep -rq "$HOME" "$r/omp"'
+check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "$r/omp" && grep -q "^name: security-gate" "$m/managed-skills/security-gate/SKILL.md"'
+check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/managed-skills/unlisted ]]'
+check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
+check "literal env becomes placeholder" '[[ $(jq -r .mcpServers.acme.env.ACME_KEY "$m/mcp.json") == "\${ACME_ACME_KEY}" ]]'
+check "indirect values kept" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" ]] && jq -r .mcpServers.github.headers.Authorization "$m/mcp.json" | grep -q "gh auth token"'
+check "auth and oauth secrets dropped" '[[ $(jq -c .mcpServers.acme.auth "$m/mcp.json") == null && $(jq -c .mcpServers.vercel.oauth "$m/mcp.json") == "{\"scope\":\"openid\"}" ]]'
+check "plugin manifest" '[[ $(jq -c "[.plugins[].id, .marketplaces[].source, .npm[0].version]" "$r/omp/plugins.json") == "[\"fp-check@tob\",\"security-audit@cdmx\",\"cdmx-in/security-review\",\"trailofbits/skills\",\"0.2.4\"]" ]]'
+check "sync pushed one commit" '[[ $(git -C "$t/remote.git" rev-list --count main) == 2 ]]'
+
+"$r/bin/sync" >"$t/sync2.log" 2>&1
+check "unchanged sync makes no commit" 'grep -q "no changes" "$t/sync2.log" && [[ $(git -C "$r" rev-list --count main) == 2 ]]'
+
+# A leaked token anywhere in the allowlist must stop the sync before the repo changes.
+token="ghp_$(printf 'R7xQ2mK9vL4pT8wN3jH6bF1sD5gA0cZ2yE7u')"
+echo "token: $token" >>"$a/AGENTS.md"
+if "$r/bin/sync" >"$t/sync3.log" 2>&1; then fail "leak blocks sync"; else pass "leak blocks sync"; fi
+check "leak leaves repo untouched" '! grep -rq "$token" "$r/omp" && [[ $(git -C "$r" rev-list --count main) == 2 && -z $(git -C "$r" status --porcelain) ]]'
+sed -i.tmp '$d' "$a/AGENTS.md" && rm "$a/AGENTS.md.tmp"
+
+echo "mail me at someone@gmail.com" >>"$a/RULES.md"
+if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
+sed -i.tmp '$d' "$a/RULES.md" && rm "$a/RULES.md.tmp"
+
+# --- install ----------------------------------------------------------------
+export VSTACK_OMP_DIR=$t/new/.omp VSTACK_PROJECTS_DIR=$t/new/Projects
+n=$VSTACK_OMP_DIR/agent
+"$r/bin/install" --dry-run --no-plugins >"$t/i0.log"
+check "install dry run writes nothing" '[[ ! -e $t/new ]] && grep -q "^create" "$t/i0.log"'
+"$r/bin/install" --no-plugins >"$t/i1.log"
+check "install renders __HOME__" 'grep -q "rm -rf $HOME\*" "$n/config.yml"'
+check "install places skills and misc layout" '[[ -f $n/skills/delegate/SKILL.md && -f $n/managed-skills/project-tab/SKILL.md && -f $VSTACK_PROJECTS_DIR/misc/research/.omp/AGENTS.md ]]'
+check "install keeps executable bit" '[[ -x $n/skills/cloudflare-security-audit/run.sh && ! -x $n/extensions/e.ts ]]'
+"$r/bin/install" --no-plugins >"$t/i2.log"
+check "second install is a no-op" '! grep -qE "^(create|update)" "$t/i2.log" && [[ -z $(find "$t/new" -name "*.vstack-bak-*") ]]'
+echo "my local edit" >"$n/AGENTS.md"
+"$r/bin/install" --no-plugins >"$t/i3.log"
+check "changed file is backed up before replace" 'grep -q "my local edit" "$n"/AGENTS.md.vstack-bak-* && cmp -s "$n/AGENTS.md" "$r/omp/agent/AGENTS.md"'
+
+# Plugins through a fake omp that records its arguments.
+mkdir -p "$t/bin"
+cat >"$t/bin/omp" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$t/omp-calls"
+[[ \$* == "plugin marketplace list" ]] && echo "cdmx  cdmx-in/security-review"
+exit 0
+EOF
+chmod +x "$t/bin/omp"
+mkdir -p "$VSTACK_OMP_DIR/plugins"
+echo '{"plugins":{"fp-check@tob":[{"scope":"user","version":"1.0.4"}]}}' >"$VSTACK_OMP_DIR/plugins/installed_plugins.json"
+PATH=$t/bin:$PATH "$r/bin/install" >"$t/i4.log"
+calls=$(cat "$t/omp-calls")
+check "adds only missing marketplaces" '[[ $calls == *"marketplace add trailofbits/skills"* && $calls != *"marketplace add cdmx-in"* ]]'
+check "installs missing plugin as name@marketplace" '[[ $calls == *"plugin install --scope user security-audit@cdmx"* ]]'
+check "skips installed plugin, reports drift" '[[ $calls != *"fp-check@tob"* ]] && grep -q "fp-check@tob is 1.0.4" "$t/i4.log"'
+check "installs npm plugin pinned" '[[ $calls == *"plugin install omp-model-profile@0.2.4"* ]]'
+
+if ((fails)); then
+	echo "$fails failed"
+	exit 1
+fi
+echo "all passed"

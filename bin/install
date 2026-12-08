@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Install this setup on a new machine. Safe to re-run.
+#
+#   bin/install --dry-run     print every action, change nothing
+#   bin/install               install
+#   bin/install --no-plugins  skip marketplace/npm plugin installs
+#
+# Files: an identical file is left alone; a different existing file is first
+# backed up to <file>.vstack-bak-<timestamp>, then replaced. Nothing is deleted.
+# __HOME__ in mirrored files is rendered to this machine's $HOME.
+#
+# VSTACK_OMP_DIR (default ~/.omp) and VSTACK_PROJECTS_DIR (default ~/Projects)
+# override the targets; tests use them.
+set -euo pipefail
+
+usage() { echo "usage: bin/install [--dry-run] [--no-plugins]"; }
+
+dry=0
+plugins=1
+for arg in "$@"; do
+	case $arg in
+	--dry-run) dry=1 ;;
+	--no-plugins) plugins=0 ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+done
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+omp=${VSTACK_OMP_DIR:-$HOME/.omp}
+projects=${VSTACK_PROJECTS_DIR:-$HOME/Projects}
+stamp=$(date +%Y%m%d%H%M%S)
+
+say() { printf '%s\n' "$*"; }
+run() { if ((dry)); then say "  would run: $*"; else "$@"; fi; }
+
+# place <rendered source> <destination>
+place() {
+	local src=$1 dst=$2
+	if [[ -f $dst ]] && cmp -s "$src" "$dst"; then
+		return
+	fi
+	if [[ -e $dst ]]; then
+		say "update  $dst (backup: $dst.vstack-bak-$stamp)"
+		((dry)) || cp -p "$dst" "$dst.vstack-bak-$stamp"
+	else
+		say "create  $dst"
+	fi
+	if ((!dry)); then
+		mkdir -p "$(dirname "$dst")"
+		cp "$src" "$dst"
+		[[ -x $src ]] && chmod +x "$dst"
+	fi
+	return 0
+}
+
+# install_tree <source dir> <destination dir>
+install_tree() {
+	local from=$1 to=$2 rel rendered
+	rendered=$(mktemp)
+	while IFS= read -r -d '' rel; do
+		rel=${rel#"$from"/}
+		HOME_PATH=$HOME perl -pe 's/__HOME__/$ENV{HOME_PATH}/g' "$from/$rel" >"$rendered"
+		if [[ -x $from/$rel ]]; then chmod +x "$rendered"; else chmod -x "$rendered"; fi
+		place "$rendered" "$to/$rel"
+	done < <(find "$from" -type f ! -name '.DS_Store' -print0 | sort -z)
+	rm -f "$rendered"
+}
+
+command -v perl >/dev/null || { say "missing perl"; exit 1; }
+((dry)) && say "dry run: nothing will change"
+
+install_tree "$repo/omp/agent" "$omp/agent"
+install_tree "$repo/skills" "$omp/agent/skills"
+install_tree "$repo/templates/misc" "$projects/misc"
+
+if ((!plugins)); then
+	say "plugins skipped (--no-plugins)"
+	exit 0
+fi
+if ! command -v omp >/dev/null; then
+	say "omp not found: install omp, then re-run to install plugins"
+	exit 0
+fi
+command -v jq >/dev/null || { say "missing jq (needed for plugins)"; exit 1; }
+
+manifest=$repo/omp/plugins.json
+known=$(omp plugin marketplace list 2>/dev/null || true)
+while IFS=$'\t' read -r name source; do
+	if grep -qw -- "$name" <<<"$known"; then continue; fi
+	say "marketplace add $source ($name)"
+	run omp plugin marketplace add "$source"
+done < <(jq -r '.marketplaces[] | [.name, .source] | @tsv' "$manifest")
+
+installed=$omp/plugins/installed_plugins.json
+while IFS=$'\t' read -r id version scope; do
+	have=""
+	[[ -f $installed ]] && have=$(jq -r --arg id "$id" --arg s "$scope" '.plugins[$id][]? | select(.scope == $s) | .version' "$installed")
+	if [[ -n $have ]]; then
+		[[ $have == "$version" ]] || say "note: $id is $have here, manifest pins $version (run: omp plugin upgrade $id)"
+		continue
+	fi
+	# Always name@marketplace: a bare name resolves to npm lookalikes.
+	say "plugin install $id ($version)"
+	run omp plugin install --scope "$scope" "$id"
+done < <(jq -r '.plugins[] | [.id, .version, .scope] | @tsv' "$manifest")
+
+npm_installed=$omp/plugins/package.json
+while IFS=$'\t' read -r name version; do
+	have=""
+	[[ -f $npm_installed ]] && have=$(jq -r --arg n "$name" '.dependencies[$n] // empty' "$npm_installed")
+	[[ $have == "$version" ]] && continue
+	say "npm plugin install $name@$version"
+	run omp plugin install "$name@$version"
+done < <(jq -r '.npm[] | [.name, .version] | @tsv' "$manifest")
