@@ -28,7 +28,7 @@ o=$HOME/.omp
 a=$o/agent
 mkdir -p "$a/rules" "$a/extensions" "$a/sessions/-x" "$a/skills/cloudflare-security-audit" \
 	"$a/managed-skills/security-gate" "$a/managed-skills/project-tab" "$a/managed-skills/omp-config-guardrails" \
-	"$a/managed-skills/unlisted" "$o/plugins"
+	"$a/managed-skills/new-skill" "$a/handoffs" "$o/plugins" "$HOME/Projects/misc/scratch/.omp" "$HOME/Projects/misc/scratch/work"
 echo "# guidelines" >"$a/AGENTS.md"
 echo "- rule" >"$a/RULES.md"
 echo "advisors: []" >"$a/WATCHDOG.yml"
@@ -39,12 +39,16 @@ printf '#!/bin/sh\n' >"$a/skills/cloudflare-security-audit/run.sh"
 chmod +x "$a/skills/cloudflare-security-audit/run.sh"
 echo "skill" >"$a/skills/cloudflare-security-audit/SKILL.md"
 echo "x" >"$a/skills/cloudflare-security-audit/notes.bak-1"
-for s in security-gate project-tab omp-config-guardrails unlisted; do
+for s in security-gate project-tab omp-config-guardrails new-skill; do
 	printf -- '---\nname: %s\nx-omp-provenance:\n  generator: manage_skill\n  sessions:\n    - 0000-session\n---\n\nbody\n' "$s" \
 		>"$a/managed-skills/$s/SKILL.md"
 done
 echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
 echo "db" >"$a/agent.db"
+echo "private brief" >"$a/handoffs/brief.md"
+echo "# misc" >"$HOME/Projects/misc/README.md"
+echo "# misc/scratch" >"$HOME/Projects/misc/scratch/.omp/AGENTS.md"
+echo "scratch output" >"$HOME/Projects/misc/scratch/work/notes.txt"
 cat >"$a/mcp.json" <<'EOF'
 {"mcpServers":{
  "github":{"type":"http","url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"!printf 'Bearer %s' literal-abc123"}},
@@ -64,7 +68,7 @@ echo '{"dependencies":{"omp-model-profile":"0.2.4"}}' >"$o/plugins/package.json"
 r=$t/repo
 git init -q --bare "$t/remote.git"
 git clone -q "$t/remote.git" "$r" 2>/dev/null
-cp -R "$src/bin" "$src/skills" "$src/templates" "$r/"
+cp -R "$src/bin" "$r/"
 git -C "$r" add -A
 git -C "$r" commit -qm init
 git -C "$r" push -q origin main
@@ -78,7 +82,8 @@ check "dry run writes nothing" '[[ ! -e $r/omp ]]'
 m=$r/omp/agent
 check "home path redacted to __HOME__" 'grep -q "rm -rf __HOME__\*" "$m/config.yml" && ! grep -rq "$HOME" "$r/omp"'
 check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "$r/omp" && grep -q "^name: security-gate" "$m/managed-skills/security-gate/SKILL.md"'
-check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/managed-skills/unlisted ]]'
+check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
+check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
 check "literal env becomes placeholder" '[[ $(jq -r .mcpServers.acme.env.ACME_KEY "$m/mcp.json") == "\${ACME_ACME_KEY}" ]]'
 check "exact \${VAR} kept, commands templated" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" && $(jq -r .mcpServers.github.headers.Authorization "$m/mcp.json") == "\${GITHUB_AUTHORIZATION}" ]] && ! grep -rq literal-abc123 "$r/omp"'
@@ -113,7 +118,7 @@ n=$VSTACK_OMP_DIR/agent
 check "install dry run writes nothing" '[[ ! -e $t/new ]] && grep -q "^create" "$t/i0.log"'
 "$r/bin/install" --no-plugins >"$t/i1.log"
 check "install renders __HOME__" 'grep -q "rm -rf $HOME\*" "$n/config.yml"'
-check "install places skills and misc layout" '[[ -f $n/skills/delegate/SKILL.md && -f $n/managed-skills/project-tab/SKILL.md && -f $VSTACK_PROJECTS_DIR/misc/research/.omp/AGENTS.md ]]'
+check "install places skills and misc layout" '[[ -f $n/managed-skills/new-skill/SKILL.md && -f $VSTACK_PROJECTS_DIR/misc/scratch/.omp/AGENTS.md ]]'
 check "install keeps executable bit" '[[ -x $n/skills/cloudflare-security-audit/run.sh && ! -x $n/extensions/e.ts ]]'
 "$r/bin/install" --no-plugins >"$t/i2.log"
 check "second install is a no-op" '! grep -qE "^(create|update)" "$t/i2.log" && [[ -z $(find "$t/new" -name "*.vstack-bak-*") ]]'
