@@ -10,7 +10,9 @@
 # __HOME__ in mirrored files is rendered to this machine's $HOME.
 #
 # VSTACK_OMP_DIR (default ~/.omp) and VSTACK_PROJECTS_DIR (default ~/Projects)
-# override the targets; tests use them.
+# override the targets; tests use them. The omp CLI always manages the real
+# ~/.omp, so with VSTACK_OMP_DIR pointing elsewhere the plugin step runs only
+# against an explicit VSTACK_OMP_BIN (tests pass a stub) and is skipped otherwise.
 set -euo pipefail
 
 usage() { echo "usage: bin/install [--dry-run] [--no-plugins]"; }
@@ -78,18 +80,25 @@ if ((!plugins)); then
 	say "plugins skipped (--no-plugins)"
 	exit 0
 fi
-if ! command -v omp >/dev/null; then
+omp_bin=omp
+if [[ $omp != "$HOME/.omp" ]]; then
+	if [[ -z ${VSTACK_OMP_BIN:-} ]]; then
+		say "plugins skipped: VSTACK_OMP_DIR is not ~/.omp and the omp CLI would change the real setup"
+		exit 0
+	fi
+	omp_bin=$VSTACK_OMP_BIN
+elif ! command -v omp >/dev/null; then
 	say "omp not found: install omp, then re-run to install plugins"
 	exit 0
 fi
 command -v jq >/dev/null || { say "missing jq (needed for plugins)"; exit 1; }
 
 manifest=$repo/omp/plugins.json
-known=$(omp plugin marketplace list 2>/dev/null || true)
+known=$("$omp_bin" plugin marketplace list 2>/dev/null || true)
 while IFS=$'\t' read -r name source; do
 	if grep -qw -- "$name" <<<"$known"; then continue; fi
 	say "marketplace add $source ($name)"
-	run omp plugin marketplace add "$source"
+	run "$omp_bin" plugin marketplace add "$source"
 done < <(jq -r '.marketplaces[] | [.name, .source] | @tsv' "$manifest")
 
 installed=$omp/plugins/installed_plugins.json
@@ -102,7 +111,7 @@ while IFS=$'\t' read -r id version scope; do
 	fi
 	# Always name@marketplace: a bare name resolves to npm lookalikes.
 	say "plugin install $id ($version)"
-	run omp plugin install --scope "$scope" "$id"
+	run "$omp_bin" plugin install --scope "$scope" "$id"
 done < <(jq -r '.plugins[] | [.id, .version, .scope] | @tsv' "$manifest")
 
 npm_installed=$omp/plugins/package.json
@@ -111,5 +120,5 @@ while IFS=$'\t' read -r name version; do
 	[[ -f $npm_installed ]] && have=$(jq -r --arg n "$name" '.dependencies[$n] // empty' "$npm_installed")
 	[[ $have == "$version" ]] && continue
 	say "npm plugin install $name@$version"
-	run omp plugin install "$name@$version"
+	run "$omp_bin" plugin install "$name@$version"
 done < <(jq -r '.npm[] | [.name, .version] | @tsv' "$manifest")

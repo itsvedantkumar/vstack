@@ -32,19 +32,27 @@ bin/install
 - Idempotent: identical files are skipped, so a second run changes nothing.
 - Never overwrites silently: a differing existing file is copied to `<file>.vstack-bak-<timestamp>` first. Nothing is deleted.
 - Plugins are installed as `name@marketplace` only (a bare name can resolve to an npm lookalike). Version drift is reported, not forced.
-- After installing: sign in to MCP servers (`/mcp`) and set any `${...}` placeholders left in `mcp.json`. GitHub uses `gh auth token`.
+- After installing: sign in to MCP servers (`/mcp`). Every credential in `mcp.json` is a `${SERVER_KEY}` placeholder that omp expands from the environment, e.g. `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`, or replace it with an `!command`.
 
 ## Mirror
 
 - `bin/sync --dry-run`: build the mirror in a temp dir, scan it, print what would change.
 - `bin/sync`: same, then commit and push `omp/` when it changed (repo must be clean, on `main`).
-- `bin/schedule`: install the launchd agent (every 4 days) for the clone it is run from; `bin/schedule --remove` removes it. Log: `~/Library/Logs/vstack-sync.log`. I run it from a dedicated clone (`~/.local/share/vstack-sync`) so sync never touches a checkout I'm working in.
+- `bin/schedule`: install the launchd agent for the clone it is run from. It runs `bin/sync --scheduled` daily at 11:00 (a missed run, e.g. while asleep, runs on wake), which syncs only when the last successful sync is 4+ days old. `bin/schedule --remove` removes it. Log: `~/Library/Logs/vstack-sync.log`. I run it from a dedicated clone (`~/.local/share/vstack-sync`) so sync never touches a checkout I'm working in.
 
 Only an explicit allowlist is read (see the top of `bin/sync`). Sessions, memories, databases, auth, caches and backups are never read. The home path is replaced by `__HOME__`, skill provenance is stripped, MCP credentials become placeholders, and the sync refuses to write anything if gitleaks, betterleaks, a home-path check or an email check hits.
 
 ## What was dropped
 
 The previous vstack was a Claude Code bundle (routing hooks, a 66-check stop gate with a mutation harness, Conductor tooling, three install lanes). Its own measurements showed forced routing cost 3.6–4.4x more with no measured gain, and omp ships subagents, agent-to-agent messaging, a browser, memory, and plan/goal modes natively. Only what omp lacks was kept: the three skills in `skills/`. The history is in git.
+
+Candidates considered and not ported:
+- `interrogate` (parallel diff reviewers): omp's `reviewer` and `security-reviewer` agents plus the advisor's final review already do it; `delegate` covers fanning them out.
+- `show-me-your-work` (decision log for unattended runs): omp session transcripts, `history://` and the plan/goal files already record decisions; a second log would drift.
+- `reflect`: omp's `learn` and `manage_skill` do this natively.
+- `unslop` / `technical-writing`: the tone rules in `AGENTS.md` cover it, and the best-known `unslop` is CC BY 4.0.
+- `test-driven-development`: `RULES.md` already requires a failing test for every fix, and it reaches subagents.
+- UI skills (`impeccable` and similar): install from a marketplace when doing UI work rather than carrying them always.
 
 ## Tests
 
