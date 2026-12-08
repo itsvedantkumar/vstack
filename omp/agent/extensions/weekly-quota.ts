@@ -2,11 +2,11 @@
 // number in every omp session: "weekly 26% · resets Fri 7:30 PM", as on
 // claude.ai.
 //
-// The built-in `usage` segment reports the window for each session's active
-// model (a Fable session shows the Fable-only window) from that session's own
-// cache, so tabs disagree. Here every session reads one shared file holding the
-// shared `anthropic:7d` window; whichever session finds it older than a minute
-// refreshes it from `omp usage` (cache invalidated first). Interactive only.
+// The built-in `usage` segment picks whichever 7-day window its reports list
+// first (shared or Fable-only) from each session's own cache, so tabs disagree.
+// Here every session reads one shared file holding the shared `anthropic:7d`
+// window; one tab at a time refreshes it every 3 minutes from `omp usage`
+// (cache invalidated first). Interactive sessions only.
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -14,7 +14,10 @@ import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 
 const WINDOW_ID = "anthropic:7d";
 const SHARED = path.join(os.homedir(), ".omp", "agent", "cache", "weekly-quota.json");
-const MAX_AGE_MS = 60_000;
+// Anthropic rate-limits the usage endpoint per IP; one fetch per 3 minutes
+// across all tabs keeps the number current without tripping it.
+const MAX_AGE_MS = 3 * 60_000;
+const CLAIM = `${SHARED}.claim`;
 const POLL_MS = 15_000;
 
 interface Snapshot {
@@ -65,6 +68,20 @@ async function readShared(): Promise<Snapshot | undefined> {
 	}
 }
 
+// One tab refreshes at a time: creating the claim directory is atomic, and a
+// claim left behind by a crashed tab expires after MAX_AGE_MS.
+async function claim(): Promise<boolean> {
+	await fs.mkdir(path.dirname(SHARED), { recursive: true });
+	try {
+		await fs.mkdir(CLAIM);
+		return true;
+	} catch {
+		const stat = await fs.stat(CLAIM).catch(() => undefined);
+		if (stat && Date.now() - stat.mtimeMs > MAX_AGE_MS) await fs.rm(CLAIM, { recursive: true, force: true });
+		return false;
+	}
+}
+
 async function fetchFresh(): Promise<Snapshot | undefined> {
 	await omp(["usage", "invalidate", "--provider", "anthropic"]);
 	const text = await omp(["usage", "--json"]);
@@ -72,7 +89,6 @@ async function fetchFresh(): Promise<Snapshot | undefined> {
 	if (limit?.amount?.usedFraction === undefined) return undefined;
 	const snap: Snapshot = { fetchedAt: Date.now(), usedFraction: limit.amount.usedFraction, resetsAt: limit.window?.resetsAt };
 	const tmp = `${SHARED}.${process.pid}`;
-	await fs.mkdir(path.dirname(SHARED), { recursive: true });
 	await fs.writeFile(tmp, JSON.stringify(snap));
 	await fs.rename(tmp, SHARED); // atomic: readers never see a partial file
 	return snap;
@@ -81,15 +97,13 @@ async function fetchFresh(): Promise<Snapshot | undefined> {
 export default function weeklyQuota(pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
-		let fetching = false;
 		const tick = async () => {
 			let snap = await readShared();
-			if ((!snap || Date.now() - snap.fetchedAt > MAX_AGE_MS) && !fetching) {
-				fetching = true;
+			if ((!snap || Date.now() - snap.fetchedAt > MAX_AGE_MS) && (await claim())) {
 				try {
 					snap = (await fetchFresh()) ?? snap;
 				} finally {
-					fetching = false;
+					await fs.rm(CLAIM, { recursive: true, force: true });
 				}
 			}
 			if (snap) ctx.ui.setStatus("weekly-quota", format(snap));

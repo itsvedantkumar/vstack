@@ -1,0 +1,1 @@
+source: rewritten for omp from pstack's blast-radius skill (github.com/cursor/plugins/tree/main/pstack), MIT, Copyright (c) 2026 Lauren Tan
