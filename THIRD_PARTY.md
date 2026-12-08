@@ -6,6 +6,7 @@
 |---|---|---|
 | `omp/agent/skills/cloudflare-security-audit/` | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) @ `c1c8a8c` (frontmatter name changed) | MIT, `LICENSE` in that folder |
 | `skills/grill-me/` | [mattpocock/skills](https://github.com/mattpocock/skills) `grill-me`, rewritten for omp | MIT, `LICENSES/MIT-upstream.txt` |
+| `skills/delegate/` | brief template and report format from pstack's `swarm` skill (cursor/plugins), rewritten for omp's `task` and `agent://` messaging | MIT, `LICENSES/MIT-upstream.txt` |
 | `skills/blast-radius/` | [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) `blast-radius`, rewritten for omp | MIT, `LICENSES/MIT-upstream.txt` |
 
 ## Installed, not vendored (`omp/plugins.json`)

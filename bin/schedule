@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install (or refresh) the launchd agent that runs bin/sync every 4 days.
+# Install (or refresh) the launchd agent: bin/sync --scheduled daily, which
+# syncs when the last successful sync is 4+ days old.
 #   bin/schedule           install and load
 #   bin/schedule --remove  unload and remove
 # Logs: ~/Library/Logs/vstack-sync.log
@@ -26,11 +27,11 @@ cat >"$plist" <<EOF
 <dict>
 	<key>Label</key><string>$label</string>
 	<key>ProgramArguments</key>
-	<array><string>$repo/bin/sync</string></array>
+	<array><string>$repo/bin/sync</string><string>--scheduled</string></array>
 	<key>WorkingDirectory</key><string>$repo</string>
 	<key>EnvironmentVariables</key>
 	<dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
-	<key>StartInterval</key><integer>345600</integer>
+	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
 	<key>StandardOutPath</key><string>$log</string>
 	<key>StandardErrorPath</key><string>$log</string>
 </dict>
@@ -38,4 +39,4 @@ cat >"$plist" <<EOF
 EOF
 plutil -lint "$plist" >/dev/null
 launchctl bootstrap "$domain" "$plist"
-echo "loaded $label: $repo/bin/sync every 4 days, log $log"
+echo "loaded $label: $repo/bin/sync --scheduled daily at 11:00 (syncs when the last sync is 4+ days old), log $log"

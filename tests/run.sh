@@ -47,7 +47,7 @@ echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
 echo "db" >"$a/agent.db"
 cat >"$a/mcp.json" <<'EOF'
 {"mcpServers":{
- "github":{"type":"http","url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"!printf 'Bearer %s' \"$(gh auth token)\""}},
+ "github":{"type":"http","url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"!printf 'Bearer %s' literal-abc123"}},
  "acme":{"type":"stdio","command":"acme-mcp","env":{"ACME_KEY":"literal-value-123","REGION":"${REGION}"},"auth":{"type":"oauth","credentialId":"c1"}},
  "vercel":{"type":"http","url":"https://mcp.vercel.com","oauth":{"scope":"openid","clientSecret":"s3"}}
 }}
@@ -81,13 +81,19 @@ check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "
 check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/managed-skills/unlisted ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
 check "literal env becomes placeholder" '[[ $(jq -r .mcpServers.acme.env.ACME_KEY "$m/mcp.json") == "\${ACME_ACME_KEY}" ]]'
-check "indirect values kept" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" ]] && jq -r .mcpServers.github.headers.Authorization "$m/mcp.json" | grep -q "gh auth token"'
+check "exact \${VAR} kept, commands templated" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" && $(jq -r .mcpServers.github.headers.Authorization "$m/mcp.json") == "\${GITHUB_AUTHORIZATION}" ]] && ! grep -rq literal-abc123 "$r/omp"'
 check "auth and oauth secrets dropped" '[[ $(jq -c .mcpServers.acme.auth "$m/mcp.json") == null && $(jq -c .mcpServers.vercel.oauth "$m/mcp.json") == "{\"scope\":\"openid\"}" ]]'
 check "plugin manifest" '[[ $(jq -c "[.plugins[].id, .marketplaces[].source, .npm[0].version]" "$r/omp/plugins.json") == "[\"fp-check@tob\",\"security-audit@cdmx\",\"cdmx-in/security-review\",\"trailofbits/skills\",\"0.2.4\"]" ]]'
 check "sync pushed one commit" '[[ $(git -C "$t/remote.git" rev-list --count main) == 2 ]]'
 
 "$r/bin/sync" >"$t/sync2.log" 2>&1
 check "unchanged sync makes no commit" 'grep -q "no changes" "$t/sync2.log" && [[ $(git -C "$r" rev-list --count main) == 2 ]]'
+
+"$r/bin/sync" --scheduled >"$t/sync5.log" 2>&1
+check "scheduled run skips within 4 days" 'grep -q "skipped" "$t/sync5.log" && ! grep -q "scanned clean" "$t/sync5.log"'
+touch -t 202001010000 "$r/.git/vstack-last-sync"
+"$r/bin/sync" --scheduled >"$t/sync6.log" 2>&1
+check "scheduled run syncs after 4 days and restamps" 'grep -q "no changes" "$t/sync6.log" && perl -e "exit((-M \$ARGV[0]) < 1 ? 0 : 1)" "$r/.git/vstack-last-sync"'
 
 # A leaked token anywhere in the allowlist must stop the sync before the repo changes.
 token="ghp_$(printf 'R7xQ2mK9vL4pT8wN3jH6bF1sD5gA0cZ2yE7u')"
@@ -126,7 +132,9 @@ EOF
 chmod +x "$t/bin/omp"
 mkdir -p "$VSTACK_OMP_DIR/plugins"
 echo '{"plugins":{"fp-check@tob":[{"scope":"user","version":"1.0.4"}]}}' >"$VSTACK_OMP_DIR/plugins/installed_plugins.json"
-PATH=$t/bin:$PATH "$r/bin/install" >"$t/i4.log"
+PATH=$t/bin:$PATH "$r/bin/install" >"$t/i4a.log"
+check "plugins skipped for a non-default target without VSTACK_OMP_BIN" '[[ ! -e $t/omp-calls ]] && grep -q "plugins skipped" "$t/i4a.log"'
+VSTACK_OMP_BIN=$t/bin/omp "$r/bin/install" >"$t/i4.log"
 calls=$(cat "$t/omp-calls")
 check "adds only missing marketplaces" '[[ $calls == *"marketplace add trailofbits/skills"* && $calls != *"marketplace add cdmx-in"* ]]'
 check "installs missing plugin as name@marketplace" '[[ $calls == *"plugin install --scope user security-audit@cdmx"* ]]'

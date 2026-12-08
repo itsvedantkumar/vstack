@@ -5,27 +5,39 @@
 # credentials, refuses to continue if any secret scanner or PII check hits, then
 # commits and pushes only when the mirror changed.
 #
-#   bin/sync --dry-run   build and scan the mirror, print what would change
-#   bin/sync             build, scan, commit, push (repo must be clean, on main)
-#   bin/sync --no-push   same, without the push
+#   bin/sync --dry-run    build and scan the mirror, print what would change
+#   bin/sync              build, scan, commit, push (repo must be clean, on main)
+#   bin/sync --no-push    same, without the push
+#   bin/sync --scheduled  what launchd runs daily: a no-op unless the last
+#                         successful sync is at least 4 days old
 #
 # VSTACK_OMP_DIR overrides ~/.omp (tests use it).
 set -euo pipefail
 
-usage() { echo "usage: bin/sync [--dry-run] [--no-push]"; }
+usage() { echo "usage: bin/sync [--dry-run] [--no-push] [--scheduled]"; }
 
 dry=0
 push=1
+scheduled=0
 for arg in "$@"; do
 	case $arg in
 	--dry-run) dry=1 ;;
 	--no-push) push=0 ;;
+	--scheduled) scheduled=1 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
 done
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
+# Last successful real sync. launchd fires daily (a calendar job catches up
+# after sleep; an interval job does not), and this gate makes it every 4 days.
+stamp=$repo/.git/vstack-last-sync
+if ((scheduled)) && [[ -f $stamp ]] && perl -e 'exit((-M $ARGV[0]) < 4 ? 0 : 1)' "$stamp"; then
+	printf '%s skipped: last sync under 4 days ago\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
+	exit 0
+fi
+
 omp=${VSTACK_OMP_DIR:-$HOME/.omp}
 agent=$omp/agent
 
@@ -68,13 +80,13 @@ for d in "${dirs[@]}"; do
 	mkdir -p "$out/agent/$d"
 	rsync -a --exclude '.DS_Store' --exclude '*.bak*' "$agent/$d/" "$out/agent/$d/"
 done
-# MCP servers as a template: literal header, env and auth values become
-# placeholders. Values that are already indirect ("!command" or "${VAR}") stay,
-# since they hold no secret themselves; the scanners below are the backstop.
+# MCP servers as a template: every header, env and auth value becomes a
+# ${SERVER_KEY} placeholder unless it already is exactly one ${VAR}. Command
+# values ("!...") are replaced too: they can embed literals.
 jq '
-	def indirect: type == "string" and (startswith("!") or test("\\$\\{"));
 	def template($server): with_entries(
-		if (.value | indirect) then . else .value = "${\("\($server)_\(.key)" | ascii_upcase | gsub("[^A-Z0-9]"; "_"))}" end);
+		if (.value | type == "string" and test("^\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}$")) then .
+		else .value = "${\("\($server)_\(.key)" | ascii_upcase | gsub("[^A-Z0-9]"; "_"))}" end);
 	.mcpServers |= with_entries(
 		.key as $name
 		| .value |= (
@@ -128,11 +140,12 @@ rsync -a --delete "$out/" "$repo/omp/"
 git add -A omp
 if git diff --cached --quiet; then
 	log "no changes"
-	exit 0
+else
+	git commit -q -m "Mirror local omp setup ($(date +%F))"
+	log "committed $(git rev-parse --short HEAD)"
+	if ((push)); then
+		git push -q origin main
+		log "pushed"
+	fi
 fi
-git commit -q -m "Mirror local omp setup ($(date +%F))"
-log "committed $(git rev-parse --short HEAD)"
-if ((push)); then
-	git push -q origin main
-	log "pushed"
-fi
+touch "$stamp"
