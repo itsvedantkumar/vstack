@@ -19,7 +19,7 @@ I review finished work; I don't supervise it. Bring me something already correct
 - When I bring up a different project mid-session, don't do it here. Use the `project-tab` skill: write a handoff brief, open a new Ghostty tab (or reuse that project's existing tab) running omp in the project's folder, and start it on the brief. Then keep working on this session's project.
 - Same-project tangents (a quick question, a status line tweak, a setting) can be handled here, briefly.
 - Name sessions after the project so tabs are easy to tell apart.
-- Work that belongs to no repo goes in `~/Projects/misc/<category>` (`setup`, `research`, `ops`, `scratch`; see its README). A session started in `~/Projects` itself or a temp dir has no project: pick the repo or misc category for the request and hand it off with `project-tab`.
+- Work that belongs to no repo goes in `~/Projects/misc/<category>` (`setup`, `research`, `ops`, `scratch`; see its README). An interactive session I start in `~/Projects` itself has no project: pick the repo or misc category for the request and hand it off with `project-tab`. Headless or scripted runs (`omp -p`, temp-dir tests) just do the task where they are.
 
 ## Loops before presenting
 Never present a first draft. Before reporting done:

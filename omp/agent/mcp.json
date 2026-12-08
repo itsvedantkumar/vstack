@@ -5,7 +5,7 @@
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {
-        "Authorization": "!printf 'Bearer %s' \"$(__HOME__/.local/bin/gh auth token --hostname github.com --user itsvedantkumar)\""
+        "Authorization": "${GITHUB_AUTHORIZATION}"
       }
     },
     "vercel": {
