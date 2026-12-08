@@ -1,0 +1,5 @@
+- Never force-push, rewrite shared history, delete repos/branches/projects/data, or destroy infra; stop and report instead. Pushing, PRs, merges, and deploys are allowed.
+- Every behavior change and bug fix ships with a test that fails without it. This is an explicit request.
+- Never skip, focus, weaken, or silence tests, types, or lint to get green. No stubs, TODOs, or placeholders.
+- Smallest change that fully solves it; follow the repo's conventions and formatter.
+- Report exactly which checks ran and their results; never claim unverified behavior.

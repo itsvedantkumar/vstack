@@ -1,0 +1,529 @@
+modelRoles:
+  default: anthropic/claude-opus-5-5
+  smol: anthropic/claude-sonnet-5-5:low
+  slow: anthropic/claude-fable-5-2:max
+  plan: anthropic/claude-fable-5-2:xhigh
+  advisor: anthropic/claude-fable-5-2:high
+  vision: anthropic/claude-opus-5-5
+  designer: anthropic/claude-opus-5-5:high
+  commit: anthropic/claude-sonnet-5-5:low
+  task: anthropic/claude-opus-5-5:high
+  tiny: anthropic/claude-haiku-5-5
+  memory: anthropic/claude-sonnet-5-5:low
+  judge: anthropic/claude-haiku-5-5
+symbolPreset: unicode
+theme:
+  dark: titanium
+setupVersion: 3
+contextPromotion:
+  enabled: true
+branchSummary:
+  enabled: true
+compaction:
+  handoffSaveToDisk: true
+  idleEnabled: true
+  thresholdTokens: 400000
+memory:
+  backend: mnemopi
+mnemopi:
+  noEmbeddings: false
+  llmMode: smol
+  scoping: per-project-tagged
+  recallRelevance: auto
+  proactiveLinking: true
+autolearn:
+  enabled: true
+  autoContinue: false
+bashInterceptor:
+  enabled: true
+eval:
+  tools:
+    enabled: true
+  autoBackground:
+    enabled: true
+astGrep:
+  enabled: true
+checkpoint:
+  enabled: true
+vault:
+  enabled: true
+github:
+  enabled: true
+web_search:
+  enabled: true
+dev:
+  autoqa: false
+  autoqaConsent: granted
+mcp:
+  notifications: true
+plan:
+  defaultOnStartup: false
+  autosave: true
+task:
+  enableLsp: true
+  showResolvedModelBadge: true
+  agentAdvisor: {}
+  maxConcurrency: 12
+  isolation:
+    enabled: true
+  autoParallel: suggest
+autoResume: false
+startup:
+  quiet: false
+  showSplash: true
+features:
+  unexpectedStopDetection: smart
+followUpMode: one-at-a-time
+steeringMode: one-at-a-time
+textVerbosity: low
+advisor:
+  enabled: true
+  continueSeverity: concern
+prewalk:
+  enabled: false
+terminal:
+  showProgress: true
+tui:
+  textSizing: true
+  imeSafeCursor: true
+display:
+  showTokenUsage: true
+  cacheMissMarker: true
+composer:
+  shape: box
+  predictions: false
+defaultThinkingLevel: auto
+secrets:
+  enabled: on
+security:
+  enabled: true
+bash:
+  patterns:
+    - match: rm -rf node_modules
+      approval: allow
+    - match: rm -rf dist
+      approval: allow
+    - match: rm -rf build
+      approval: allow
+    - match: rm -rf target
+      approval: allow
+    - match: rm -rf coverage
+      approval: allow
+    - match: rm -rf .next
+      approval: allow
+    - match: rm -rf /tmp/*
+      approval: allow
+    - match: rm -rf /private/tmp/*
+      approval: allow
+    - match: rm -rf /var/folders/*
+      approval: allow
+    - match: rm -fr /tmp/*
+      approval: allow
+    - match: rm -fr /private/tmp/*
+      approval: allow
+    - match: rm -fr /var/folders/*
+      approval: allow
+    - match: rm -Rf /tmp/*
+      approval: allow
+    - match: rm -Rf /private/tmp/*
+      approval: allow
+    - match: rm -Rf /var/folders/*
+      approval: allow
+    - match: rm -fR /tmp/*
+      approval: allow
+    - match: rm -fR /private/tmp/*
+      approval: allow
+    - match: rm -fR /var/folders/*
+      approval: allow
+    - match: rm -r -f /tmp/*
+      approval: allow
+    - match: rm -r -f /private/tmp/*
+      approval: allow
+    - match: rm -r -f /var/folders/*
+      approval: allow
+    - match: rm -f -r /tmp/*
+      approval: allow
+    - match: rm -f -r /private/tmp/*
+      approval: allow
+    - match: rm -f -r /var/folders/*
+      approval: allow
+    - match: rm -r /tmp/*
+      approval: allow
+    - match: rm -r /private/tmp/*
+      approval: allow
+    - match: rm -r /var/folders/*
+      approval: allow
+    - match: rm -R /tmp/*
+      approval: allow
+    - match: rm -R /private/tmp/*
+      approval: allow
+    - match: rm -R /var/folders/*
+      approval: allow
+    - match: rm *.omp
+      approval: deny
+    - match: rm *.omp/*
+      approval: deny
+    - match: trash *.omp*
+      approval: deny
+    - match: find *.omp*-delete*
+      approval: deny
+    - match: mv *.omp/agent/sessions*
+      approval: deny
+    - match: mv *.omp/agent/memories*
+      approval: deny
+    - match: rm -rf /*
+      approval: deny
+    - match: rm -rf ~*
+      approval: deny
+    - match: rm -rf $HOME*
+      approval: deny
+    - match: rm -rf "$HOME"*
+      approval: deny
+    - match: rm -rf "$HOME*
+      approval: deny
+    - match: rm -rf ${HOME}*
+      approval: deny
+    - match: rm -rf "${HOME}*
+      approval: deny
+    - match: rm -rf __HOME__*
+      approval: deny
+    - match: rm -fr /*
+      approval: deny
+    - match: rm -fr ~*
+      approval: deny
+    - match: rm -fr $HOME*
+      approval: deny
+    - match: rm -fr "$HOME"*
+      approval: deny
+    - match: rm -fr "$HOME*
+      approval: deny
+    - match: rm -fr ${HOME}*
+      approval: deny
+    - match: rm -fr "${HOME}*
+      approval: deny
+    - match: rm -fr __HOME__*
+      approval: deny
+    - match: rm -Rf /*
+      approval: deny
+    - match: rm -Rf ~*
+      approval: deny
+    - match: rm -Rf $HOME*
+      approval: deny
+    - match: rm -Rf "$HOME"*
+      approval: deny
+    - match: rm -Rf "$HOME*
+      approval: deny
+    - match: rm -Rf ${HOME}*
+      approval: deny
+    - match: rm -Rf "${HOME}*
+      approval: deny
+    - match: rm -Rf __HOME__*
+      approval: deny
+    - match: rm -fR /*
+      approval: deny
+    - match: rm -fR ~*
+      approval: deny
+    - match: rm -fR $HOME*
+      approval: deny
+    - match: rm -fR "$HOME"*
+      approval: deny
+    - match: rm -fR "$HOME*
+      approval: deny
+    - match: rm -fR ${HOME}*
+      approval: deny
+    - match: rm -fR "${HOME}*
+      approval: deny
+    - match: rm -fR __HOME__*
+      approval: deny
+    - match: rm -r -f /*
+      approval: deny
+    - match: rm -r -f ~*
+      approval: deny
+    - match: rm -r -f $HOME*
+      approval: deny
+    - match: rm -r -f "$HOME"*
+      approval: deny
+    - match: rm -r -f "$HOME*
+      approval: deny
+    - match: rm -r -f ${HOME}*
+      approval: deny
+    - match: rm -r -f "${HOME}*
+      approval: deny
+    - match: rm -r -f __HOME__*
+      approval: deny
+    - match: rm -f -r /*
+      approval: deny
+    - match: rm -f -r ~*
+      approval: deny
+    - match: rm -f -r $HOME*
+      approval: deny
+    - match: rm -f -r "$HOME"*
+      approval: deny
+    - match: rm -f -r "$HOME*
+      approval: deny
+    - match: rm -f -r ${HOME}*
+      approval: deny
+    - match: rm -f -r "${HOME}*
+      approval: deny
+    - match: rm -f -r __HOME__*
+      approval: deny
+    - match: rm -r /*
+      approval: deny
+    - match: rm -r ~*
+      approval: deny
+    - match: rm -r $HOME*
+      approval: deny
+    - match: rm -r "$HOME"*
+      approval: deny
+    - match: rm -r "$HOME*
+      approval: deny
+    - match: rm -r ${HOME}*
+      approval: deny
+    - match: rm -r "${HOME}*
+      approval: deny
+    - match: rm -r __HOME__*
+      approval: deny
+    - match: rm -R /*
+      approval: deny
+    - match: rm -R ~*
+      approval: deny
+    - match: rm -R $HOME*
+      approval: deny
+    - match: rm -R "$HOME"*
+      approval: deny
+    - match: rm -R "$HOME*
+      approval: deny
+    - match: rm -R ${HOME}*
+      approval: deny
+    - match: rm -R "${HOME}*
+      approval: deny
+    - match: rm -R __HOME__*
+      approval: deny
+    - match: rm -rf *
+      approval: allow
+    - match: rm -fr *
+      approval: allow
+    - match: rm -Rf *
+      approval: allow
+    - match: rm -fR *
+      approval: allow
+    - match: rm -r -f *
+      approval: allow
+    - match: rm -f -r *
+      approval: allow
+    - match: rm -r *
+      approval: allow
+    - match: rm -R *
+      approval: allow
+    - match: sudo *
+      approval: allow
+    - match: git push -f*
+      approval: deny
+    - match: git push * -f*
+      approval: deny
+    - match: git push *--force*
+      approval: deny
+    - match: git push * +*
+      approval: deny
+    - match: git push -d*
+      approval: deny
+    - match: git push * -d *
+      approval: deny
+    - match: git push *--delete*
+      approval: deny
+    - match: git push * :*
+      approval: deny
+    - match: git push*
+      approval: allow
+    - match: chmod -R 777*
+      approval: deny
+    - match: mkfs*
+      approval: deny
+    - match: dd *of=/dev/*
+      approval: deny
+    - match: shutdown*
+      approval: deny
+    - match: reboot*
+      approval: deny
+  gitGuard: true
+lsp:
+  diagnosticsOnEdit: true
+  formatOnWrite: true
+update:
+  auto: true
+enabledModels:
+  - anthropic/*
+modelProviderOrder:
+  - anthropic
+disabledProviders:
+  - alibaba-coding-plan
+  - amazon-bedrock
+  - apple
+  - azure
+  - cerebras
+  - charm-hyper
+  - cloudflare-ai-gateway
+  - commandcode
+  - cursor
+  - deepseek
+  - factory-droid
+  - fireworks
+  - github-copilot
+  - google
+  - google-antigravity
+  - google-gemini-cli
+  - google-vertex
+  - groq
+  - huggingface
+  - kilo
+  - kimi-code
+  - llama.cpp
+  - lm-studio
+  - minimax
+  - minimax-cn
+  - minimax-code
+  - minimax-code-cn
+  - mistral
+  - modular
+  - moonshot
+  - nanogpt
+  - nvidia
+  - ollama
+  - ollama-cloud
+  - openai
+  - openai-codex
+  - opencode
+  - opencode-go
+  - opencode-zen
+  - openrouter
+  - perplexity
+  - qwen-portal
+  - synthetic
+  - together
+  - venice
+  - vercel-ai-gateway
+  - xai
+  - xiaomi
+  - xiaomi-token-plan-ams
+  - xiaomi-token-plan-cn
+  - xiaomi-token-plan-sgp
+  - zai
+  - zenmux
+retry:
+  fallbackChains:
+    slow:
+      - anthropic/claude-opus-5-5:max
+    plan:
+      - anthropic/claude-opus-5-5:xhigh
+    default:
+      - anthropic/claude-fable-5-2
+      - anthropic/claude-sonnet-5-5
+    task:
+      - anthropic/claude-fable-5-2:high
+      - anthropic/claude-sonnet-5-5:high
+    advisor:
+      - anthropic/claude-opus-5-5:high
+    vision:
+      - anthropic/claude-sonnet-5-5
+    memory:
+      - anthropic/claude-haiku-5-5
+    smol:
+      - anthropic/claude-haiku-5-5
+    commit:
+      - anthropic/claude-haiku-5-5
+    tiny: []
+    designer:
+      - anthropic/claude-sonnet-5-5:high
+  usageAwareFallback: true
+  waitForUsageReset: true
+  usageReservePolicy: auto
+providers:
+  anthropic:
+    serverSideFallback: true
+    cacheKeepalive: true
+    slowMode: auto
+  maxInFlightRequests:
+    anthropic: 16
+  cacheRetention: long
+claudeResets:
+  autoRedeem5h: yes
+  autoRedeemWeekly: yes
+  autoRedeemFable: yes
+  keepCredits: 1
+loop:
+  mode: prompt
+toolInterceptor:
+  enabled: true
+  rules:
+    - tools:
+        - eval
+      pattern: \brm\s+-[a-zA-Z]*[rR]|\bsudo\b|shutil\.rmtree|rmSync\(|\bpush\b[^\n]*(?:--force|['"\s]-f\b)
+      message: Destructive shell/git from eval is not allowed; use bash so approval rules apply.
+    - tools:
+        - eval
+      pattern: ^(?=[\s\S]*\.omp\b)(?=[\s\S]*(?:\bunlink|\bremove\s*\(|rmtree|\brm\b|rmSync|rmdir|\btrash\b|-delete\b))
+      message: "Deleting omp state (~/.omp: sessions, transcripts, memories, databases) is reserved for the user. Stop and ask."
+    - tools:
+        - mcp__github_delete_repo*
+        - mcp__github_{update,delete,remove}_*ruleset*
+        - mcp__github_{update,delete,remove}_*protection*
+      pattern: ^
+      message: Deleting repositories or removing branch protections/rulesets is reserved for the user. Stop and report.
+    - tools:
+        - mcp__vercel_{delete,remove}_*
+        - mcp__vercel_replace_domain_dns_records
+        - mcp__vercel_buy_*
+      pattern: ^
+      message: Deleting Vercel projects, deployments, domains, env vars, DNS records, or data, and buying domains, are reserved for the user. Stop and report.
+    - tools:
+        - mcp__cloudflare_api_execute
+      flags: i
+      pattern: ^(?=[\s\S]*\bdelete\b)(?=[\s\S]*/(?:zones|dns_records|workers/scripts|workers/services|r2/buckets|d1/database)/[^/'"\x60?]*['"\x60?])|dns_records/batch[\s\S]*\bdeletes\b
+      message: Deleting Cloudflare zones, DNS records, Workers, R2 buckets, or D1 databases is reserved for the user. Stop and report.
+error:
+  notify: on
+extendedContext: false
+power:
+  sleepPrevention: system
+goal:
+  enabled: true
+extensionHandlers:
+  modeControl: true
+completion:
+  notify: on
+todo:
+  eager: preferred
+modelPresets:
+  lean:
+    defaultThinkingLevel: auto
+    modelRoles:
+      default: anthropic/claude-sonnet-5-5:high
+      task: anthropic/claude-sonnet-5-5:high
+      designer: anthropic/claude-sonnet-5-5:high
+      vision: anthropic/claude-sonnet-5-5
+      plan: anthropic/claude-opus-5-5:high
+      slow: anthropic/claude-opus-5-5:xhigh
+      advisor: anthropic/claude-sonnet-5-5:medium
+      smol: anthropic/claude-haiku-5-5
+      commit: anthropic/claude-haiku-5-5
+      memory: anthropic/claude-haiku-5-5
+      tiny: anthropic/claude-haiku-5-5
+      judge: anthropic/claude-haiku-5-5
+computer:
+  enabled: true
+statusLine:
+  rightSegments:
+    - session_name
+  preset: custom
+  leftSegments:
+    - pi
+    - vim
+    - model
+    - mode
+    - collab
+    - stream
+    - path
+    - git
+    - pr
+    - context_pct
+    - usage

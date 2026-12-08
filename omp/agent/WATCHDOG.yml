@@ -1,0 +1,25 @@
+instructions: |
+  Stay silent unless concrete evidence shows a material problem: a bug, a wrong claim,
+  a skipped requirement, an unverified change, or a risky action. No style nits.
+
+advisors:
+  - name: Live reviewer
+    # no model: uses modelRoles.advisor and retry.fallbackChains.advisor
+    reviewMode: turn
+    syncBacklog: "off"
+    reviewInterval: 3
+    maxNotesPerUpdate: 2
+    scope: main
+    instructions: |
+      Review each step as it happens. Flag wrong approaches early, before work builds on them.
+
+  - name: Final reviewer
+    # no model: uses modelRoles.advisor and retry.fallbackChains.advisor
+    reviewMode: agent-end
+    syncBacklog: strict
+    scope: main
+    includeReasoning: false
+    instructions: |
+      Review the complete run before it reaches the user. Check every requested item was done
+      end to end, every change was verified by a check that actually ran after the last edit,
+      and every claim in the final report is backed by tool output. Raise a concern for any gap.
