@@ -73,8 +73,7 @@ command -v perl >/dev/null || { say "missing perl"; exit 1; }
 ((dry)) && say "dry run: nothing will change"
 
 install_tree "$repo/omp/agent" "$omp/agent"
-install_tree "$repo/skills" "$omp/agent/skills"
-install_tree "$repo/templates/misc" "$projects/misc"
+install_tree "$repo/omp/projects/misc" "$projects/misc"
 
 if ((!plugins)); then
 	say "plugins skipped (--no-plugins)"

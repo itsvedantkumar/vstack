@@ -41,17 +41,11 @@ fi
 omp=${VSTACK_OMP_DIR:-$HOME/.omp}
 agent=$omp/agent
 
-# The only paths read from ~/.omp/agent. Sessions, databases, memories, auth,
-# caches, blobs and backups are never read, so they can never be mirrored.
+# The only paths read. Sessions, databases, memories, auth, caches, blobs,
+# handoff briefs and backups are never read, so they can never be mirrored.
 files=(AGENTS.md RULES.md WATCHDOG.yml config.yml)
-dirs=(
-	rules
-	extensions
-	skills/cloudflare-security-audit
-	managed-skills/security-gate
-	managed-skills/project-tab
-	managed-skills/omp-config-guardrails
-)
+dirs=(rules extensions skills managed-skills)
+projects=${VSTACK_PROJECTS_DIR:-$HOME/Projects}
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*"; }
 die() {
@@ -80,6 +74,11 @@ for d in "${dirs[@]}"; do
 	mkdir -p "$out/agent/$d"
 	rsync -a --exclude '.DS_Store' --exclude '*.bak*' "$agent/$d/" "$out/agent/$d/"
 done
+# The ~/Projects/misc layout (category READMEs and .omp/AGENTS.md only).
+if [[ -d $projects/misc ]]; then
+	mkdir -p "$out/projects/misc"
+	rsync -am --include '*/' --include 'README.md' --include 'AGENTS.md' --exclude '*' "$projects/misc/" "$out/projects/misc/"
+fi
 # MCP servers as a template: every header, env and auth value becomes a
 # ${SERVER_KEY} placeholder unless it already is exactly one ${VAR}. Command
 # values ("!...") are replaced too: they can embed literals.
