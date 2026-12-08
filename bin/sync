@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Mirror the local omp setup into this repo's omp/ directory.
+#
+# Copies an allowlist of files from ~/.omp, redacts machine-specific paths and
+# credentials, refuses to continue if any secret scanner or PII check hits, then
+# commits and pushes only when the mirror changed.
+#
+#   bin/sync --dry-run   build and scan the mirror, print what would change
+#   bin/sync             build, scan, commit, push (repo must be clean, on main)
+#   bin/sync --no-push   same, without the push
+#
+# VSTACK_OMP_DIR overrides ~/.omp (tests use it).
+set -euo pipefail
+
+usage() { echo "usage: bin/sync [--dry-run] [--no-push]"; }
+
+dry=0
+push=1
+for arg in "$@"; do
+	case $arg in
+	--dry-run) dry=1 ;;
+	--no-push) push=0 ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+done
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+omp=${VSTACK_OMP_DIR:-$HOME/.omp}
+agent=$omp/agent
+
+# The only paths read from ~/.omp/agent. Sessions, databases, memories, auth,
+# caches, blobs and backups are never read, so they can never be mirrored.
+files=(AGENTS.md RULES.md WATCHDOG.yml config.yml)
+dirs=(
+	rules
+	extensions
+	skills/cloudflare-security-audit
+	managed-skills/security-gate
+	managed-skills/project-tab
+	managed-skills/omp-config-guardrails
+)
+
+log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*"; }
+die() {
+	log "error: $*" >&2
+	exit 1
+}
+
+for tool in git jq rsync perl gitleaks betterleaks; do
+	command -v "$tool" >/dev/null || die "missing required tool: $tool"
+done
+
+lock=${TMPDIR:-/tmp}/vstack-sync.lock
+mkdir "$lock" 2>/dev/null || die "another sync is running ($lock)"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp" "$lock"' EXIT
+out=$tmp/omp
+
+# --- copy -------------------------------------------------------------------
+mkdir -p "$out/agent"
+for f in "${files[@]}"; do
+	[[ -f $agent/$f ]] || die "missing $agent/$f"
+	cp "$agent/$f" "$out/agent/$f"
+done
+for d in "${dirs[@]}"; do
+	[[ -d $agent/$d ]] || die "missing $agent/$d"
+	mkdir -p "$out/agent/$d"
+	rsync -a --exclude '.DS_Store' --exclude '*.bak*' "$agent/$d/" "$out/agent/$d/"
+done
+# MCP servers as a template: literal header, env and auth values become
+# placeholders. Values that are already indirect ("!command" or "${VAR}") stay,
+# since they hold no secret themselves; the scanners below are the backstop.
+jq '
+	def indirect: type == "string" and (startswith("!") or test("\\$\\{"));
+	def template($server): with_entries(
+		if (.value | indirect) then . else .value = "${\("\($server)_\(.key)" | ascii_upcase | gsub("[^A-Z0-9]"; "_"))}" end);
+	.mcpServers |= with_entries(
+		.key as $name
+		| .value |= (
+			(if .headers then .headers |= template($name) else . end)
+			| (if .env then .env |= template($name) else . end)
+			| (if .oauth then .oauth |= with_entries(select(.key | test("secret|token|credential"; "i") | not)) else . end)
+			| del(.auth)))
+' "$agent/mcp.json" >"$out/agent/mcp.json"
+
+# Installed plugins as an install manifest (source + pinned version), not vendored.
+jq -n \
+	--slurpfile m "$omp/marketplaces.json" \
+	--slurpfile p "$omp/plugins/installed_plugins.json" \
+	--slurpfile n "$omp/plugins/package.json" '{
+	marketplaces: [$m[0].marketplaces[] | {name, source: .sourceUri}] | sort_by(.name),
+	plugins: [$p[0].plugins | to_entries[] | .key as $id | .value[] | {id: $id, version, scope}] | sort_by(.id),
+	npm: [($n[0].dependencies // {}) | to_entries[] | {name: .key, version: .value}] | sort_by(.name)
+}' >"$out/plugins.json"
+
+# --- redact -----------------------------------------------------------------
+# The home path becomes __HOME__; bin/install renders it back on the target.
+# shellcheck disable=SC2016 # $ENV is perl, not shell
+find "$out" -type f -print0 | HOME_PATH=$HOME xargs -0 perl -pi -e 's/\Q$ENV{HOME_PATH}\E/__HOME__/g'
+# manage_skill provenance (session IDs, project paths) is local bookkeeping.
+find "$out" -type f -name SKILL.md -print0 | xargs -0 perl -0pi -e 's/^x-omp-provenance:\n(?:[ \t]+.*\n)*//m'
+
+# --- scan -------------------------------------------------------------------
+forbidden=$(find "$out" -type f \( -name '*.bak*' -o -name '*.db' -o -name '*.db-*' -o -name '*cred*' \
+	-o -name '*.key' -o -name '*.pem' -o -name '*.sqlite' -o -name 'auth*.json' -o -name '.env*' \) -print)
+[[ -z $forbidden ]] || die "forbidden files in mirror: $forbidden"
+if grep -rInE '/(Users|home)/[A-Za-z0-9]' "$out"; then die "absolute home path in mirror"; fi
+if grep -rInoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z.]{2,}' "$out" | grep -vE '@(example\.(com|org)|users\.noreply\.github\.com)|:git@'; then
+	die "email address in mirror"
+fi
+gitleaks dir --no-banner --redact -l warn "$out" || die "gitleaks reported a leak; nothing was written"
+betterleaks dir --no-banner --redact -l warn "$out" || die "betterleaks reported a leak; nothing was written"
+log "mirror built and scanned clean"
+
+# --- publish ----------------------------------------------------------------
+if ((dry)); then
+	changes=$(diff -rqN "$repo/omp" "$out" | sed "s#$tmp/omp#<new>#g; s#$repo/##g" || true)
+	if [[ -z $changes ]]; then log "dry run: no changes"; else log "dry run: would change:"; echo "$changes"; fi
+	exit 0
+fi
+
+cd "$repo"
+[[ $(git symbolic-ref --short HEAD) == main ]] || die "repo is not on main"
+[[ -z $(git status --porcelain) ]] || die "repo has uncommitted changes"
+if ((push)); then git pull --ff-only -q; fi
+rsync -a --delete "$out/" "$repo/omp/"
+git add -A omp
+if git diff --cached --quiet; then
+	log "no changes"
+	exit 0
+fi
+git commit -q -m "Mirror local omp setup ($(date +%F))"
+log "committed $(git rev-parse --short HEAD)"
+if ((push)); then
+	git push -q origin main
+	log "pushed"
+fi

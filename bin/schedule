@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Install (or refresh) the launchd agent that runs bin/sync every 4 days.
+#   bin/schedule           install and load
+#   bin/schedule --remove  unload and remove
+# Logs: ~/Library/Logs/vstack-sync.log
+set -euo pipefail
+
+label=com.itsvedantkumar.vstack-sync
+plist=$HOME/Library/LaunchAgents/$label.plist
+log=$HOME/Library/Logs/vstack-sync.log
+repo=$(cd "$(dirname "$0")/.." && pwd)
+domain=gui/$(id -u)
+
+launchctl bootout "$domain/$label" 2>/dev/null || true
+if [[ ${1:-} == --remove ]]; then
+	rm -f "$plist"
+	echo "removed $label"
+	exit 0
+fi
+
+mkdir -p "$(dirname "$plist")" "$(dirname "$log")"
+cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$label</string>
+	<key>ProgramArguments</key>
+	<array><string>$repo/bin/sync</string></array>
+	<key>WorkingDirectory</key><string>$repo</string>
+	<key>EnvironmentVariables</key>
+	<dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+	<key>StartInterval</key><integer>345600</integer>
+	<key>StandardOutPath</key><string>$log</string>
+	<key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+EOF
+plutil -lint "$plist" >/dev/null
+launchctl bootstrap "$domain" "$plist"
+echo "loaded $label: $repo/bin/sync every 4 days, log $log"
