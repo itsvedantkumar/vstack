@@ -49,6 +49,8 @@ echo "private brief" >"$a/handoffs/brief.md"
 echo "# misc" >"$HOME/Projects/misc/README.md"
 echo "# misc/scratch" >"$HOME/Projects/misc/scratch/.omp/AGENTS.md"
 echo "scratch output" >"$HOME/Projects/misc/scratch/work/notes.txt"
+echo "# cloned repo readme" >"$HOME/Projects/misc/scratch/work/README.md"
+mkdir -p "$HOME/Projects/misc/scratch/work/.omp" && echo "nested" >"$HOME/Projects/misc/scratch/work/.omp/AGENTS.md"
 cat >"$a/mcp.json" <<'EOF'
 {"mcpServers":{
  "github":{"type":"http","url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"!printf 'Bearer %s' literal-abc123"}},
@@ -110,6 +112,14 @@ sed -i.tmp '$d' "$a/AGENTS.md" && rm "$a/AGENTS.md.tmp"
 echo "mail me at someone@gmail.com" >>"$a/RULES.md"
 if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
 sed -i.tmp '$d' "$a/RULES.md" && rm "$a/RULES.md.tmp"
+
+# A change pushed elsewhere is pulled before the mirror is built, and the
+# updated script is the one that runs.
+git clone -q "$t/remote.git" "$t/other"
+echo "# extra" >"$t/other/NOTES.md"
+git -C "$t/other" add -A && git -C "$t/other" commit -qm other && git -C "$t/other" push -q origin main
+"$r/bin/sync" >"$t/sync7.log" 2>&1
+check "sync pulls and re-runs before building" 'grep -q "re-running" "$t/sync7.log" && [[ -f $r/NOTES.md ]] && grep -q "no changes" "$t/sync7.log"'
 
 # --- install ----------------------------------------------------------------
 export VSTACK_OMP_DIR=$t/new/.omp VSTACK_PROJECTS_DIR=$t/new/Projects

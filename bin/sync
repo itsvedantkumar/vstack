@@ -57,6 +57,22 @@ for tool in git jq rsync perl gitleaks betterleaks; do
 	command -v "$tool" >/dev/null || die "missing required tool: $tool"
 done
 
+# Update the checkout first, and re-run the updated script if it changed, so a
+# run always mirrors with the current allowlist and redaction rules.
+if ((!dry)); then
+	cd "$repo"
+	[[ $(git symbolic-ref --short HEAD) == main ]] || die "repo is not on main"
+	[[ -z $(git status --porcelain) ]] || die "repo has uncommitted changes"
+	if ((push)) && [[ -z ${VSTACK_SYNC_PULLED:-} ]]; then
+		before=$(git rev-parse HEAD)
+		git pull --ff-only -q
+		if [[ $(git rev-parse HEAD) != "$before" ]]; then
+			log "updated checkout to $(git rev-parse --short HEAD); re-running"
+			VSTACK_SYNC_PULLED=1 exec "$repo/bin/sync" "$@"
+		fi
+	fi
+fi
+
 lock=${TMPDIR:-/tmp}/vstack-sync.lock
 mkdir "$lock" 2>/dev/null || die "another sync is running ($lock)"
 tmp=$(mktemp -d)
@@ -77,7 +93,8 @@ done
 # The ~/Projects/misc layout (category READMEs and .omp/AGENTS.md only).
 if [[ -d $projects/misc ]]; then
 	mkdir -p "$out/projects/misc"
-	rsync -am --include '*/' --include 'README.md' --include 'AGENTS.md' --exclude '*' "$projects/misc/" "$out/projects/misc/"
+	rsync -am --include '/README.md' --include '/*/' --include '/*/.omp/' --include '/*/.omp/AGENTS.md' --exclude '*' \
+		"$projects/misc/" "$out/projects/misc/"
 fi
 # MCP servers as a template: every header, env and auth value becomes a
 # ${SERVER_KEY} placeholder unless it already is exactly one ${VAR}. Command
@@ -132,9 +149,6 @@ if ((dry)); then
 fi
 
 cd "$repo"
-[[ $(git symbolic-ref --short HEAD) == main ]] || die "repo is not on main"
-[[ -z $(git status --porcelain) ]] || die "repo has uncommitted changes"
-if ((push)); then git pull --ff-only -q; fi
 rsync -a --delete "$out/" "$repo/omp/"
 git add -A omp
 if git diff --cached --quiet; then
