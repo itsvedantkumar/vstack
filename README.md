@@ -38,7 +38,7 @@ bin/install
 
 - `bin/sync --dry-run`: build the mirror in a temp dir, scan it, print what would change.
 - `bin/sync`: same, then commit and push `omp/` when it changed (repo must be clean, on `main`).
-- `bin/schedule`: install the launchd agent (every 4 days); `bin/schedule --remove` removes it. Log: `~/Library/Logs/vstack-sync.log`.
+- `bin/schedule`: install the launchd agent (every 4 days) for the clone it is run from; `bin/schedule --remove` removes it. Log: `~/Library/Logs/vstack-sync.log`. I run it from a dedicated clone (`~/.local/share/vstack-sync`) so sync never touches a checkout I'm working in.
 
 Only an explicit allowlist is read (see the top of `bin/sync`). Sessions, memories, databases, auth, caches and backups are never read. The home path is replaced by `__HOME__`, skill provenance is stripped, MCP credentials become placeholders, and the sync refuses to write anything if gitleaks, betterleaks, a home-path check or an email check hits.
 
