@@ -12,13 +12,14 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `agent/RULES.md`, `agent/rules/` | Hard rules; these also reach subagents |
 | `agent/config.yml` | Model roles and fallbacks, guardrails, status line, plan-on-startup |
 | `agent/WATCHDOG.yml` | Advisor reviewers (live and final) |
-| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session) |
+| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days) |
 | `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `project-tab`, `omp-config-guardrails` |
 | `agent/mcp.json` | MCP servers (GitHub, Vercel, Cloudflare API and docs, Context7), credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
 | `tools/Brewfile` | Every tool installed on my machine (Homebrew formulae and casks, global npm, cargo and go installs), grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
 | `tools/mise.toml` | Global runtimes and CLIs managed by mise (go, rust, bun, deno, bat, fd, ...) |
+| `home/` | Dotfiles (zsh, git, starship) and my scripts in `~/.local/bin`: `wt`, `deploy`, `new-branch`, `decision`, `token-cost`, `codex-*`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow
 
@@ -43,6 +44,8 @@ bin/install
 
 - Idempotent: identical files are skipped.
 - Tools: places the mise config, runs `mise install`, then `brew bundle` on the Brewfile, which installs anything missing and upgrades anything outdated. Skip with `--no-tools`.
+- Dotfiles and scripts go to `$HOME`; skip with `--no-home`. Put your git `[user]` in `~/.gitconfig.local`.
+- Keep it current: `setup-upgrade --schedule` upgrades Homebrew, mise, global npm and omp plugins every Monday at 10:00, runs `setup-doctor` (every tool the skills call, ProjectDiscovery's `httpx`, gh auth, Docker, launchd jobs, last vstack sync) and posts a macOS notification with the result.
 - A differing existing file is copied to `<file>.vstack-bak-<timestamp>` before it is replaced. Nothing is deleted.
 - Plugins install as `name@marketplace` only; version drift is reported, not forced.
 - Then sign in to MCP servers (`/mcp`) and provide the `${...}` placeholders in `mcp.json` from your environment, e.g. `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.
@@ -50,7 +53,7 @@ bin/install
 ## Mirror mechanics
 
 - `bin/sync --dry-run` builds the mirror in a temp dir, scans it, and prints what would change. `bin/sync` also commits and pushes when something changed.
-- `bin/schedule` installs the launchd agent for the clone it runs from: `bin/sync --scheduled` daily at 11:00 (runs on wake if missed), which syncs when the last sync is 4+ days old. Log: `~/Library/Logs/vstack-sync.log`.
+- `bin/schedule` installs the launchd agent for the clone it runs from: `bin/sync --scheduled` daily at 11:00 (runs on wake if missed), which syncs when the last sync is 4+ days old, with the PATH of the shell that ran `bin/schedule`. A failed scheduled run posts a macOS notification. Log: `~/Library/Logs/vstack-sync.log`.
 - Only an allowlist is read (top of `bin/sync`); sessions, memories, databases, auth, caches, handoff briefs and backups never are. The home path becomes `__HOME__`, skill provenance is stripped, MCP credentials become placeholders, and nothing is written if gitleaks, betterleaks, a home-path check or an email check hits.
 - `tests/run.sh` runs sync and install against a fixture home in a temp dir.
 
