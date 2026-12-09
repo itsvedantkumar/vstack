@@ -212,6 +212,15 @@ VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1e.log"
 check "re-install leaves an installed Ghostty alone and updates the control center" '[[ $(grep -cx "brew install --cask ghostty" "$t/tool-calls") == 1 && -f $occ/VERSION && $(grep -cx "$occ: bun src/main.ts install" "$t/bun-calls") == 2 ]]'
 "$r/bin/control-center" --remove >"$t/cc-rm.log"
 check "control-center --remove runs occ uninstall and keeps the clone" 'grep -qx "$occ: bun src/main.ts uninstall" "$t/bun-calls" && [[ -f $occ/src/main.ts ]]'
+check "control-center rejects extra arguments" '"$r/bin/control-center" --remove extra 2>/dev/null; [[ $? == 2 ]]'
+# A git that records whether terminal prompts are off, for a caller that never set it.
+mkdir "$t/gitwrap" "$t/cwd"
+printf '#!/usr/bin/env bash\necho "$1 $2 $3 prompt=${GIT_TERMINAL_PROMPT-unset}" >>"%s/git-calls"\nexec "%s" "$@"\n' "$t" "$(command -v git)" >"$t/gitwrap/git"
+chmod +x "$t/gitwrap/git"
+(unset GIT_TERMINAL_PROMPT && PATH=$t/gitwrap:$PATH "$r/bin/control-center" >/dev/null)
+check "the control center update never waits for a username" 'grep -q " pull prompt=0$" "$t/git-calls"'
+(cd "$t/cwd" && VSTACK_OCC_DIR="--upload-pack=touch $t/pwned;" "$r/bin/control-center" >/dev/null 2>&1) || true
+check "a clone folder that looks like an option is not run as one" '[[ ! -e $t/pwned ]]'
 VSTACK_OCC_DIR=$t/occ-none VSTACK_OCC_REPO=$t/no-such-repo VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1f.log" 2>&1 || fail "install survives a control center that cannot be cloned"
 check "an unreachable control center is reported and the install goes on" 'grep -q "could not clone" "$t/i1f.log" && grep -q "^brew bundle" "$t/i1f.log" && [[ ! -e $t/occ-none ]]'
 VSTACK_OCC_DIR=$t/occ-dry VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --dry-run --no-plugins >"$t/i1g.log"
