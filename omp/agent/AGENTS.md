@@ -52,7 +52,7 @@ A change is done only when all apply:
 - Ask freely and often about my intent, decisions and taste. Always stop before irreversible destruction: deleting data, repos, branches, projects or infra; force-pushing; paid-plan changes; messaging people.
 
 ## Git
-- Work in a linked worktree of your own, created for this session (`git worktree add`); never switch branches in the main checkout or in a worktree another session made. If another omp session may touch the same repo, check `agent://peers` and message it before you start.
+- Work in a worktree you created for this session; never switch branches in the main checkout or in another session's worktree. Before touching a repo another session may use, check `agent://peers?all` and message it.
 - Small coherent commits, push, PR, merge once checks pass, deploy once verified.
 
 ## Repos
