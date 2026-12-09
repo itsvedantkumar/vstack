@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Measure the always-on context of the local omp setup: the input tokens of a
+# session's first request, before any work. One small model call per run.
+#
+#   bin/context-cost          print the token count
+#   bin/context-cost --check  also fail (exit 1) when it exceeds tools/context-budget
+#
+# The session starts in an empty temp dir, so project context files do not
+# count: the number is what every session pays. VSTACK_OMP_BIN overrides the omp
+# binary (tests pass a stub); VSTACK_METER_MODEL overrides the model.
+set -euo pipefail
+
+usage() { echo "usage: bin/context-cost [--check]"; }
+
+check=0
+for arg in "$@"; do
+	case $arg in
+	--check) check=1 ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+done
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+omp_bin=${VSTACK_OMP_BIN:-omp}
+model=${VSTACK_METER_MODEL:-anthropic/claude-haiku-5-5}
+die() {
+	echo "error: $*" >&2
+	exit 2
+}
+for tool in jq "$omp_bin"; do
+	command -v "$tool" >/dev/null || die "missing required tool: $tool"
+done
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/cwd"
+# A one-turn run must not write to long-term memory.
+printf 'mnemopi:\n  autoRetain: false\n' >"$tmp/overlay.yml"
+(cd "$tmp/cwd" && "$omp_bin" -p --model "$model" --no-title --session-dir "$tmp/session" \
+	--config "$tmp/overlay.yml" "Reply with exactly: OK" >/dev/null 2>"$tmp/err") ||
+	die "omp run failed: $(<"$tmp/err")"
+
+# The first assistant message's usage is the whole prompt: system prompt, tool
+# definitions, context files and skill catalog.
+session=$(find "$tmp/session" -maxdepth 3 -name '*.jsonl' ! -name '__*' -print -quit 2>/dev/null)
+[[ -n $session ]] || die "omp wrote no session file"
+tokens=$(jq -rn 'first(inputs | select(.type == "message" and .message.role == "assistant" and .message.usage != null)
+	| .message.usage | .input + .cacheRead + .cacheWrite)' "$session")
+[[ $tokens =~ ^[0-9]+$ ]] || die "no usage found in the session file"
+
+echo "$tokens tokens at session start"
+if ((check)); then
+	budget=$(tr -d '[:space:]' <"$repo/tools/context-budget")
+	[[ $budget =~ ^[0-9]+$ ]] || die "tools/context-budget is not a number"
+	if ((tokens > budget)); then
+		echo "over budget by $((tokens - budget)) (budget $budget): move something on-demand before syncing" >&2
+		exit 1
+	fi
+	echo "within budget ($budget)"
+fi
