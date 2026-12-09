@@ -13,13 +13,13 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `agent/config.yml` | Model roles and fallbacks, guardrails, status line, plan-on-startup |
 | `agent/WATCHDOG.yml` | Advisor reviewers (live and final) |
 | `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days) |
-| `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `project-tab`, `omp-config-guardrails` |
-| `agent/mcp.json` | MCP servers (GitHub, Vercel, Cloudflare API and docs, Context7), credentials as `${...}` placeholders |
+| `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `grill-me`, `project-tab`, `omp-config-guardrails` |
+| `agent/mcp.json` | MCP servers: Context7 always on; GitHub, Vercel and Cloudflare API defined but off, mounted when a task needs one (`o2ctl mcp mount <name>`). Credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
 | `tools/Brewfile` | Every Homebrew formula and cask, and the cargo and go installs on my machine, grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
 | `tools/mise.toml` | Runtimes and CLIs managed by mise, grouped the same way: node, go, rust, bun, gh, ripgrep, ... and every global npm CLI (`npm:` backend, so they survive Node upgrades) |
-| `home/` | Dotfiles (zsh, git, starship) and my scripts in `~/.local/bin`: `wt`, `deploy`, `new-branch`, `decision`, `token-cost`, `codex-*`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
+| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `wt`, `deploy`, `new-branch`, `decision`, `token-cost`, `codex-*`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow
 
@@ -56,6 +56,13 @@ bin/install
 - `bin/schedule` installs the launchd agent for the clone it runs from: `bin/sync --scheduled` daily at 11:00 (runs on wake if missed), which syncs when the last sync is 4+ days old, with the PATH of the shell that ran `bin/schedule`. A failed scheduled run posts a macOS notification. Log: `~/Library/Logs/vstack-sync.log`.
 - Only an allowlist is read (top of `bin/sync`); sessions, memories, databases, auth, caches, handoff briefs and backups never are. The home path becomes `__HOME__`, skill provenance is stripped, MCP credentials become placeholders, and nothing is written if gitleaks, betterleaks, a home-path check or an email check hits.
 - `tests/run.sh` runs sync and install against a fixture home in a temp dir.
+
+## Context budget
+
+Everything a session loads before the first prompt (instructions, tool lists, skill catalog) is paid again on every request, so it has a budget.
+
+- `bin/context-cost` prints the input tokens of a fresh session's first request (one small model call). `bin/context-cost --check` fails when that exceeds `tools/context-budget`.
+- It stays small by loading on demand: MCP servers that are not needed everywhere are off until mounted, the audit skills sit behind `security-gate` (`skills.manualSkills`), and procedures live in skills rather than in `AGENTS.md`.
 
 ## License
 

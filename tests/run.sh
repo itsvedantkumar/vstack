@@ -54,6 +54,8 @@ printf '[tools]\ngo = "latest"\n"npm:@openai/codex" = "latest"\nmystery = "1"\n\
 mkdir -p "$HOME/.local/bin" "$HOME/.config/git"
 printf 'export PATH="%s/.local/bin:$PATH"\n[ -f ~/.zshrc.local ] && source ~/.zshrc.local\n' "$HOME" >"$HOME/.zshrc"
 printf '[include]\n\tpath = ~/.gitconfig.local\n' >"$HOME/.gitconfig"
+gh_cfg="$HOME/Library/Application Support/com.mitchellh.ghostty"
+mkdir -p "$gh_cfg" && echo 'theme = dark' >"$gh_cfg/config.ghostty"
 echo '*.log' >"$HOME/.config/git/ignore"
 echo 'export PROJECT_ID=private-project' >"$HOME/.zshrc.local"
 printf '[user]\n\temail = me@private.dev\n' >"$HOME/.gitconfig.local"
@@ -126,6 +128,7 @@ check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "
 check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
 h=$r/omp/home
 check "dotfiles mirrored with home path redacted" 'grep -q "__HOME__/.local/bin" "$h/.zshrc" && [[ -f $h/.gitconfig && -f $h/.config/git/ignore ]]'
+check "Ghostty config in a path with spaces mirrored" 'grep -q "theme = dark" "$h/Library/Application Support/com.mitchellh.ghostty/config.ghostty"'
 check "personal .local files never mirrored" '[[ ! -e $h/.zshrc.local && ! -e $h/.gitconfig.local ]] && ! grep -rq "private" "$r/omp"'
 check "only scripts mirrored from ~/.local/bin, executable" '[[ -x $h/.local/bin/wt && ! -e $h/.local/bin/tool && ! -e $h/.local/bin/link ]]'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
@@ -183,7 +186,7 @@ check "install keeps executable bit" '[[ -x $n/skills/cloudflare-security-audit/
 check "tools skipped for a non-default target" 'grep -q "tools skipped" "$t/i1.log" && ! grep -qs "brew bundle" "$t/tool-calls"'
 check "dotfiles skipped for a non-default target without VSTACK_HOME_DIR" 'grep -q "dotfiles skipped" "$t/i1.log" && [[ ! -e $t/newhome ]]'
 VSTACK_HOME_DIR=$t/newhome "$r/bin/install" --no-plugins --no-tools >"$t/i1c.log"
-check "install places dotfiles and scripts, rendering __HOME__" 'grep -q "$HOME/.local/bin" "$t/newhome/.zshrc" && [[ -x $t/newhome/.local/bin/wt ]] && grep -q "gitconfig.local" "$t/i1c.log"'
+check "install places dotfiles and scripts, rendering __HOME__" 'grep -q "$HOME/.local/bin" "$t/newhome/.zshrc" && [[ -x $t/newhome/.local/bin/wt && -f "$t/newhome/Library/Application Support/com.mitchellh.ghostty/config.ghostty" ]] && grep -q "gitconfig.local" "$t/i1c.log"'
 VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1b.log"
 check "install runs mise, then brew bundle on the mirrored Brewfile" 'grep -q "^mise install" "$t/tool-calls" && grep -q "^brew bundle --file=$r/omp/tools/Brewfile" "$t/tool-calls"'
 "$r/bin/install" --no-plugins >"$t/i2.log"
@@ -221,6 +224,29 @@ check "failed scheduled sync posts a notification" 'grep -q "Sync failed" "$t/no
 rm -f "$t/notify-calls"
 if "$r/bin/sync" >"$t/sync9.log" 2>&1; then fail "manual sync with an email fails"; fi
 check "manual sync failure does not notify" '[[ ! -e $t/notify-calls ]]'
+
+# --- context meter ----------------------------------------------------------
+# A fake omp that writes a session whose first assistant message has known usage.
+cat >"$t/bin/omp-meter" <<'EOF'
+#!/usr/bin/env bash
+while (($#)); do
+	if [[ $1 == --session-dir ]]; then dir=$2; fi
+	shift
+done
+mkdir -p "$dir/bucket"
+[[ -n ${METER_EMPTY:-} ]] && exit 0
+printf '%s\n' '{"type":"session"}' \
+	'{"type":"message","message":{"role":"assistant","usage":{"input":4,"cacheRead":100,"cacheWrite":50,"output":2}}}' \
+	'{"type":"message","message":{"role":"assistant","usage":{"input":9,"cacheRead":900,"cacheWrite":0,"output":2}}}' >"$dir/bucket/s.jsonl"
+EOF
+chmod +x "$t/bin/omp-meter"
+export VSTACK_OMP_BIN=$t/bin/omp-meter
+check "meter prints the first request's input tokens" '[[ $("$r/bin/context-cost") == "154 tokens at session start" ]]'
+echo 200 >"$r/tools/context-budget"
+check "meter passes within budget" '"$r/bin/context-cost" --check >/dev/null'
+echo 100 >"$r/tools/context-budget"
+check "meter fails over budget" '! "$r/bin/context-cost" --check >/dev/null 2>"$t/m.err" && grep -q "over budget by 54" "$t/m.err"'
+check "meter fails when the run reports no usage" '! METER_EMPTY=1 "$r/bin/context-cost" >/dev/null 2>&1'
 
 if ((fails)); then
 	echo "$fails failed"
