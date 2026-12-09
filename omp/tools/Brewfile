@@ -113,7 +113,6 @@ brew "trivy"
 brew "trufflehog"
 # Find security issues in GitHub Actions setups
 brew "zizmor"
-go "golang.org/x/vuln/cmd/govulncheck"
 cargo "cargo-deny"
 
 # ==== Shell and terminal ====
