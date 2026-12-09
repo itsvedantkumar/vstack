@@ -226,27 +226,47 @@ if "$r/bin/sync" >"$t/sync9.log" 2>&1; then fail "manual sync with an email fail
 check "manual sync failure does not notify" '[[ ! -e $t/notify-calls ]]'
 
 # --- context meter ----------------------------------------------------------
-# A fake omp that writes a session whose first assistant message has known usage.
+# A fake omp that writes a session laid out like omp's: the main transcript in
+# the session dir, subagent and advisor transcripts in a sibling folder. Its
+# first assistant message is a failed, retried attempt with zero usage.
 cat >"$t/bin/omp-meter" <<'EOF'
 #!/usr/bin/env bash
 while (($#)); do
 	if [[ $1 == --session-dir ]]; then dir=$2; fi
 	shift
 done
-mkdir -p "$dir/bucket"
-[[ -n ${METER_EMPTY:-} ]] && exit 0
+mkdir -p "$dir/s"
+cat >"$t_stdin" 2>/dev/null || true
+case ${METER_MODE:-} in
+fail) echo "model not found" >&2; exit 1 ;;
+nofile) exit 0 ;;
+nousage) echo '{"type":"session"}' >"$dir/s.jsonl"; exit 0 ;;
+esac
+echo '{"type":"message","message":{"role":"assistant","usage":{"input":1,"cacheRead":7000,"cacheWrite":0}}}' >"$dir/s/0-Task.jsonl"
 printf '%s\n' '{"type":"session"}' \
+	'{"type":"message","message":{"role":"assistant","stopReason":"error","usage":{"input":0,"cacheRead":0,"cacheWrite":0,"output":0}}}' \
 	'{"type":"message","message":{"role":"assistant","usage":{"input":4,"cacheRead":100,"cacheWrite":50,"output":2}}}' \
-	'{"type":"message","message":{"role":"assistant","usage":{"input":9,"cacheRead":900,"cacheWrite":0,"output":2}}}' >"$dir/bucket/s.jsonl"
+	'{"type":"message","message":{"role":"assistant","usage":{"input":9,"cacheRead":900,"cacheWrite":0,"output":2}}}' >"$dir/s.jsonl"
 EOF
 chmod +x "$t/bin/omp-meter"
 export VSTACK_OMP_BIN=$t/bin/omp-meter
-check "meter prints the first request's input tokens" '[[ $("$r/bin/context-cost") == "154 tokens at session start" ]]'
+export t_stdin=$t/meter-stdin
+check "meter prints the first real request's input tokens" '[[ $(echo piped | "$r/bin/context-cost") == "154 tokens at session start" ]]'
+check "meter gives omp no stdin" '[[ ! -s $t_stdin ]]'
 echo 200 >"$r/tools/context-budget"
 check "meter passes within budget" '"$r/bin/context-cost" --check >/dev/null'
-echo 100 >"$r/tools/context-budget"
-check "meter fails over budget" '! "$r/bin/context-cost" --check >/dev/null 2>"$t/m.err" && grep -q "over budget by 54" "$t/m.err"'
-check "meter fails when the run reports no usage" '! METER_EMPTY=1 "$r/bin/context-cost" >/dev/null 2>&1'
+echo 0100 >"$r/tools/context-budget"
+check "meter fails over budget, reading the budget as decimal" '! "$r/bin/context-cost" --check >/dev/null 2>"$t/m.err" && grep -q "over budget by 54 (budget 100)" "$t/m.err"'
+meter_err() { # meter_err <mode> <message>: the run exits 2 with that message
+	local rc=0
+	METER_MODE=$1 "$r/bin/context-cost" >/dev/null 2>"$t/m.err" || rc=$?
+	[[ $rc == 2 ]] && grep -q "$2" "$t/m.err"
+}
+check "meter reports a failed omp run" 'meter_err fail "omp run failed: model not found"'
+check "meter reports a run without a session file" 'meter_err nofile "no session file"'
+check "meter reports a session without usage" 'meter_err nousage "no usage found"'
+unset VSTACK_OMP_BIN t_stdin
+git -C "$r" checkout -q -- tools/context-budget
 
 if ((fails)); then
 	echo "$fails failed"
