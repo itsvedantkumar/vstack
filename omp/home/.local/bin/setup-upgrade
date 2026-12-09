@@ -60,16 +60,15 @@ step() {
 	"$@" || failed+=("$1 $2")
 }
 
+# Global npm CLIs are mise tools (npm: backend), so mise upgrades them and they
+# survive Node upgrades; go installs live in ~/go/bin for the same reason.
+step brew update --quiet
 brew_n=$(brew outdated --quiet 2>/dev/null | wc -l | tr -d ' ')
 mise_n=$(mise outdated --json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
-npm_n=$(npm outdated -g --json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
-
-step brew update --quiet
 step brew upgrade
 step brew cleanup
 step mise upgrade --yes
 step mise prune --yes
-step npm update -g
 step mise reshim
 step omp plugin upgrade
 
@@ -78,7 +77,7 @@ doctor_out=$(setup-doctor)
 doctor=$?
 printf '%s\n' "$doctor_out"
 
-summary="Upgraded $brew_n brew, $mise_n mise, $npm_n npm packages."
+summary="Upgraded $brew_n Homebrew and $mise_n mise packages."
 if ((${#failed[@]})); then summary+=" Failed: ${failed[*]}."; fi
 if ((doctor)); then
 	summary+=" Doctor: $(grep -c '^FAIL' <<<"$doctor_out") problems, run setup-doctor."

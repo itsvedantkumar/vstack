@@ -3,6 +3,8 @@
 
 # mise shims: node, npm globals, go, rust, bun and the other mise tools.
 [ -d "$HOME/.local/share/mise/shims" ] && export PATH="$HOME/.local/share/mise/shims:$PATH"
+# go install target (outside mise's versioned go dirs, so upgrades keep the binaries).
+export PATH="$HOME/go/bin:$PATH"
 
 # User-local binaries (gh, claude, etc.)
 export PATH="$HOME/.local/bin:$PATH"

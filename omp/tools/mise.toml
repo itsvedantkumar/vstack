@@ -1,8 +1,42 @@
 [tools]
-bun = "latest"
+# ==== AI agents ====
+"npm:@openai/codex" = "latest"
+
+# ==== Cloud and infra ====
+"npm:vercel" = "latest"
+"npm:wrangler" = "latest"
+
+# ==== Code quality ====
+"npm:@ast-grep/cli" = "latest"
+"npm:@biomejs/biome" = "latest"
+"npm:csslint" = "latest"
+"npm:eslint" = "latest"
+"npm:npm-check-updates" = "latest"
+"npm:prettier" = "latest"
+"npm:typescript" = "latest"
+
+# ==== Data and media ====
+yq = "latest"
+
+# ==== Git ====
 delta = "latest"
-deno = "latest"
 lazygit = "latest"
+gh = "latest"
+
+# ==== Languages and build ====
+bun = "latest"
+deno = "latest"
+go = "latest"
+rust = "latest"
+uv = "latest"
+node = "lts"
+"npm:serve" = "latest"
+"npm:tsx" = "latest"
+
+# ==== Security ====
+chisel = "latest"
+
+# ==== Shell and terminal ====
 eza = "latest"
 bat = "latest"
 fd = "latest"
@@ -10,12 +44,11 @@ zoxide = "latest"
 sd = "latest"
 starship = "latest"
 direnv = "latest"
-go = "latest"
-rust = "latest"
-gh = "latest"
 fzf = "latest"
-yq = "latest"
 ripgrep = "latest"
-chisel = "latest"
-uv = "latest"
-node = "lts"
+
+# ==== Testing and performance ====
+"npm:@playwright/cli" = "latest"
+
+[settings]
+go_set_gobin = false

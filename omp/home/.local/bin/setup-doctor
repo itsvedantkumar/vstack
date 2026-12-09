@@ -17,9 +17,9 @@ warn() { printf 'warn  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failures+=("$1"); }
 
 # Tools the skills, agents and scripts call by name.
-for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker \
+for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker vercel wrangler \
 	gitleaks betterleaks trufflehog trivy osv-scanner semgrep nuclei nmap testssl.sh \
-	zizmor scorecard subfinder httpx actionlint shellcheck ast-grep; do
+	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep; do
 	if command -v "$tool" >/dev/null; then ok "$tool"; else fail "$tool missing"; fi
 done
 
