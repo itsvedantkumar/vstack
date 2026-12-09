@@ -7,7 +7,7 @@ description: "Final security gate for the user's own repos and live sites once d
 
 Orchestrator. The heavy method lives in vetted, installed skills; this file adds what they lack (live-site checks, stack-specific triage, the owner's ship flow). Run after design and features are final, and again after any auth, API, infra or dependency change.
 
-Sources (researched 2026-12): cloudflare/security-audit-skill (MIT), cdmx-in/security-review (MIT), trailofbits/skills (CC BY-SA 4.0, used unmodified), anthropics/claude-code-security-review (MIT; exclusions adapted below). Install state: omp marketplaces `cdmx-security`, `trailofbits`; Claude Code has the same plugins; `cloudflare-security-audit` is copied into `~/.omp/agent/skills` and `~/.claude/skills`.
+Sources (researched 2026-12): cloudflare/security-audit-skill (MIT), cdmx-in/security-review (MIT), trailofbits/skills (CC BY-SA 4.0, used unmodified), anthropics/claude-code-security-review (MIT; exclusions adapted below). Install state: omp marketplaces `cdmx-security`, `trailofbits`; Claude Code has the same plugins; `cloudflare-security-audit` is copied into `~/.omp/agent/skills` and `~/.claude/skills`. The audit skills named below are hidden from the skill catalog (`skills.manualSkills`); load each with `read skill://<name>` when its phase starts.
 Install plugins ONLY as `name@marketplace` (`omp plugin install fp-check@trailofbits`). A bare name resolves to npm lookalikes.
 
 ## Rules
@@ -22,7 +22,7 @@ Install plugins ONLY as `name@marketplace` (`omp plugin install fp-check@trailof
 1. `security-audit` (cdmx): full run. It drives Semgrep, gitleaks/TruffleHog, Trivy, OSV-Scanner, zizmor, Checkov, with canaries and suppression overrides.
 2. Secrets across every ref, which cdmx doesn't cover: `betterleaks git --redact --log-opts="--all" -f json -r out.json .` and `trufflehog git file://$PWD --only-verified`. A verified-live secret is critical: tell the owner to rotate now.
 3. `cloudflare-security-audit` in full-audit mode for logic bugs (auth, sessions, access control, SSRF, client-side, cloud/deploy). Use the `standard` profile.
-4. Trail of Bits second opinions: `insecure-defaults` (fail-open configs, fallback secrets), `sharp-edges` (auth/env/rate-limit footguns), `supply-chain-risk-auditor` (npm lockfile). For a PR or branch, use `differential-review`.
+4. Trail of Bits second opinions: `sharp-edges` (auth/env/rate-limit footguns, insecure defaults), `supply-chain-risk-auditor` (npm lockfile). `insecure-defaults` (fail-open configs, fallback secrets) needs Claude Code's Workflow tool, which omp lacks: it runs only in Claude Code (`/insecure-defaults:audit <path>`). From omp, report it as not assessed unless the owner ran it there. For a PR or branch, use `differential-review`.
 5. An older-Claude second opinion when the owner wants one: `claude -p "<authorized scoped prompt>" --model claude-opus-4-6 --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*)"`. Put the prompt before the variadic `--allowedTools` and run it as an async job.
 
 ## Phase 2: live site (the installed skills don't probe deployments)

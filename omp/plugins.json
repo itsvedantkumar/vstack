@@ -21,11 +21,6 @@
       "scope": "user"
     },
     {
-      "id": "insecure-defaults@trailofbits",
-      "version": "2.0.3",
-      "scope": "user"
-    },
-    {
       "id": "security-audit@cdmx-security",
       "version": "1.3.0",
       "scope": "user"
@@ -51,10 +46,5 @@
       "scope": "user"
     }
   ],
-  "npm": [
-    {
-      "name": "omp-model-profile",
-      "version": "0.2.4"
-    }
-  ]
+  "npm": []
 }

@@ -1,0 +1,1 @@
+source: rewritten for omp from the grill-me skill in mattpocock/skills (github.com/mattpocock/skills), MIT, Copyright (c) 2026 Matt Pocock

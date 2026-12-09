@@ -528,3 +528,15 @@ statusLine:
     - context_pct
     - status
   showHookStatus: false
+skills:
+  manualSkills:
+    - security-audit
+    - cloudflare-security-audit
+    - codeql
+    - semgrep
+    - sarif-parsing
+    - differential-review
+    - fp-check
+    - sharp-edges
+    - supply-chain-risk-auditor
+    - vulnerability-triage-brocards

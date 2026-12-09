@@ -1,2 +1,0 @@
-#!/usr/bin/env bash
-exec __HOME__/.codex/scripts/codex-cto.sh "$@"
