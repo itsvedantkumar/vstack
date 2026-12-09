@@ -68,6 +68,7 @@ chisel	Security
 obsidian	Apps
 raycast	Apps
 zed	Apps
+ghostty	Apps
 icu4c@78	Libraries
 httpx	Security
 node	Languages and build

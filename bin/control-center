@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Install (or refresh) the omp control center, `occ`: a terminal dashboard that
+# every interactive omp session pins as the first Ghostty tab.
+#   bin/control-center           clone or update it, install its dependencies,
+#                                then `occ install` (the launcher ~/.local/bin/occ
+#                                and the omp extension that pins the tab)
+#   bin/control-center --remove  `occ uninstall`: removes that launcher and
+#                                extension; the clone and occ's history stay
+#
+# The clone lives in ~/.local/share/omp-control-center-app and is used by
+# nothing else. VSTACK_OCC_DIR and VSTACK_OCC_REPO override the clone path and
+# the repository (tests use them).
+set -euo pipefail
+
+dir=${VSTACK_OCC_DIR:-$HOME/.local/share/omp-control-center-app}
+url=${VSTACK_OCC_REPO:-https://github.com/itsvedantkumar/omp-control-center.git}
+die() {
+	echo "control-center: $*" >&2
+	exit 1
+}
+usage() {
+	echo "usage: bin/control-center [--remove]" >&2
+	exit 2
+}
+(($# <= 1)) || usage
+case ${1:-} in
+--remove) remove=1 ;;
+"") remove=0 ;;
+*) usage ;;
+esac
+# A missing or lapsed sign-in must fail, not wait for a username.
+export GIT_TERMINAL_PROMPT=0
+
+# bun, and gh as git's credential helper for the private repository, come from mise.
+with_mise=()
+if command -v mise >/dev/null; then with_mise=(mise exec --); fi
+x() { ${with_mise[@]+"${with_mise[@]}"} "$@"; }
+x bun --version >/dev/null 2>&1 || die "bun not found (bin/install installs it through mise)"
+
+if ((remove)); then
+	if [[ ! -f $dir/src/main.ts ]]; then
+		echo "control center clone missing ($dir)"
+		if [[ -e $HOME/.local/bin/occ ]]; then
+			echo "delete its launcher and extension by hand: ~/.local/bin/occ and ~/.omp/agent/extensions/control-center.ts"
+		fi
+		exit 0
+	fi
+	(cd "$dir" && x bun src/main.ts uninstall)
+	echo "left in place: $dir (delete it by hand) and occ's history in ~/.local/share/omp-control-center"
+	exit 0
+fi
+
+if [[ -d $dir/.git ]]; then
+	x git -C "$dir" pull --ff-only -q || die "could not update $dir (git pull --ff-only failed)"
+elif [[ -e $dir ]]; then
+	die "$dir exists and is not a git clone"
+else
+	x git clone -q -- "$url" "$dir" ||
+		die "could not clone $url (the repository is private: sign in with 'gh auth login' as an account that can read it, then run bin/control-center)"
+fi
+cd "$dir"
+x bun install --frozen-lockfile --production
+x bun src/main.ts install
+echo "control center installed: the next omp session started in Ghostty pins it as the first tab (macOS asks once whether Ghostty may be controlled: click Allow)"

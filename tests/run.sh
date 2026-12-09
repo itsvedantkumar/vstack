@@ -46,7 +46,11 @@ cat >"$t/bin/osascript" <<EOF
 #!/usr/bin/env bash
 echo "osascript \$*" >>"$t/notify-calls"
 EOF
-chmod +x "$t/bin/brew" "$t/bin/mise" "$t/bin/osascript"
+cat >"$t/bin/bun" <<EOF
+#!/usr/bin/env bash
+echo "\$PWD: bun \$*" >>"$t/bun-calls"
+EOF
+chmod +x "$t/bin/brew" "$t/bin/mise" "$t/bin/osascript" "$t/bin/bun"
 export PATH=$t/bin:$PATH
 printf '[tools]\ngo = "latest"\n"npm:@openai/codex" = "latest"\nmystery = "1"\n\n[settings]\ngo_set_gobin = false\n' >"$HOME/.config/mise/config.toml"
 
@@ -63,6 +67,9 @@ printf '#!/usr/bin/env bash\necho wt\n' >"$HOME/.local/bin/wt"
 chmod +x "$HOME/.local/bin/wt"
 printf '\xcf\xfa\xed\xfe binary' >"$HOME/.local/bin/tool"
 ln -s "$HOME/.local/bin/wt" "$HOME/.local/bin/link"
+# What `occ install` writes: generated per machine, never mirrored.
+printf '#!/bin/sh\n# omp-control-center launcher\nexec bun "%s/app/src/main.ts" "$@"\n' "$HOME" >"$HOME/.local/bin/occ"
+chmod +x "$HOME/.local/bin/occ"
 
 # --- fixture ~/.omp ---------------------------------------------------------
 o=$HOME/.omp
@@ -76,6 +83,7 @@ echo "advisors: []" >"$a/WATCHDOG.yml"
 printf 'bash:\n  patterns:\n    - match: rm -rf %s*\n      approval: deny\n' "$HOME" >"$a/config.yml"
 echo "rule" >"$a/rules/r.md"
 echo "export default () => {}" >"$a/extensions/e.ts"
+echo "// omp-control-center extension" >"$a/extensions/control-center.ts"
 printf '#!/bin/sh\n' >"$a/skills/cloudflare-security-audit/run.sh"
 chmod +x "$a/skills/cloudflare-security-audit/run.sh"
 echo "skill" >"$a/skills/cloudflare-security-audit/SKILL.md"
@@ -131,6 +139,7 @@ check "dotfiles mirrored with home path redacted" 'grep -q "__HOME__/.local/bin"
 check "Ghostty config in a path with spaces mirrored" 'grep -q "theme = dark" "$h/Library/Application Support/com.mitchellh.ghostty/config.ghostty"'
 check "personal .local files never mirrored" '[[ ! -e $h/.zshrc.local && ! -e $h/.gitconfig.local ]] && ! grep -rq "private" "$r/omp"'
 check "only scripts mirrored from ~/.local/bin, executable" '[[ -x $h/.local/bin/wt && ! -e $h/.local/bin/tool && ! -e $h/.local/bin/link ]]'
+check "control center launcher and extension are not mirrored" '[[ ! -e $h/.local/bin/occ && ! -e $m/extensions/control-center.ts && -f $m/extensions/e.ts ]]'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
 bf=$r/omp/tools/Brewfile
@@ -187,8 +196,35 @@ check "tools skipped for a non-default target" 'grep -q "tools skipped" "$t/i1.l
 check "dotfiles skipped for a non-default target without VSTACK_HOME_DIR" 'grep -q "dotfiles skipped" "$t/i1.log" && [[ ! -e $t/newhome ]]'
 VSTACK_HOME_DIR=$t/newhome "$r/bin/install" --no-plugins --no-tools >"$t/i1c.log"
 check "install places dotfiles and scripts, rendering __HOME__" 'grep -q "$HOME/.local/bin" "$t/newhome/.zshrc" && [[ -x $t/newhome/.local/bin/wt && -f "$t/newhome/Library/Application Support/com.mitchellh.ghostty/config.ghostty" ]] && grep -q "gitconfig.local" "$t/i1c.log"'
+# Ghostty and the control center: a stand-in occ repository, no Ghostty app yet.
+git init -q "$t/occ-src"
+mkdir "$t/occ-src/src" && echo "// occ" >"$t/occ-src/src/main.ts"
+git -C "$t/occ-src" add -A && git -C "$t/occ-src" commit -qm occ
+export VSTACK_OCC_REPO=$t/occ-src VSTACK_GHOSTTY_APP=$t/apps/Ghostty.app
+occ=$HOME/.local/share/omp-control-center-app
 VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1b.log"
 check "install runs mise, then brew bundle on the mirrored Brewfile" 'grep -q "^mise install" "$t/tool-calls" && grep -q "^brew bundle --file=$r/omp/tools/Brewfile" "$t/tool-calls"'
+check "install installs Ghostty when the app is missing" 'grep -qx "brew install --cask ghostty" "$t/tool-calls"'
+check "install clones the control center and runs occ install" '[[ -f $occ/src/main.ts ]] && grep -qx "$occ: bun install --frozen-lockfile --production" "$t/bun-calls" && grep -qx "$occ: bun src/main.ts install" "$t/bun-calls"'
+mkdir -p "$VSTACK_GHOSTTY_APP"
+echo v2 >"$t/occ-src/VERSION" && git -C "$t/occ-src" add -A && git -C "$t/occ-src" commit -qm v2
+VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1e.log"
+check "re-install leaves an installed Ghostty alone and updates the control center" '[[ $(grep -cx "brew install --cask ghostty" "$t/tool-calls") == 1 && -f $occ/VERSION && $(grep -cx "$occ: bun src/main.ts install" "$t/bun-calls") == 2 ]]'
+"$r/bin/control-center" --remove >"$t/cc-rm.log"
+check "control-center --remove runs occ uninstall and keeps the clone" 'grep -qx "$occ: bun src/main.ts uninstall" "$t/bun-calls" && [[ -f $occ/src/main.ts ]]'
+check "control-center rejects extra arguments" '"$r/bin/control-center" --remove extra 2>/dev/null; [[ $? == 2 ]]'
+# A git that records whether terminal prompts are off, for a caller that never set it.
+mkdir "$t/gitwrap" "$t/cwd"
+printf '#!/usr/bin/env bash\necho "$1 $2 $3 prompt=${GIT_TERMINAL_PROMPT-unset}" >>"%s/git-calls"\nexec "%s" "$@"\n' "$t" "$(command -v git)" >"$t/gitwrap/git"
+chmod +x "$t/gitwrap/git"
+(unset GIT_TERMINAL_PROMPT && PATH=$t/gitwrap:$PATH "$r/bin/control-center" >/dev/null)
+check "the control center update never waits for a username" 'grep -q " pull prompt=0$" "$t/git-calls"'
+(cd "$t/cwd" && VSTACK_OCC_DIR="--upload-pack=touch $t/pwned;" "$r/bin/control-center" >/dev/null 2>&1) || true
+check "a clone folder that looks like an option is not run as one" '[[ ! -e $t/pwned ]]'
+VSTACK_OCC_DIR=$t/occ-none VSTACK_OCC_REPO=$t/no-such-repo VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1f.log" 2>&1 || fail "install survives a control center that cannot be cloned"
+check "an unreachable control center is reported and the install goes on" 'grep -q "could not clone" "$t/i1f.log" && grep -q "^brew bundle" "$t/i1f.log" && [[ ! -e $t/occ-none ]]'
+VSTACK_OCC_DIR=$t/occ-dry VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --dry-run --no-plugins >"$t/i1g.log"
+check "dry run only prints the control center step" 'grep -q "would run: $r/bin/control-center" "$t/i1g.log" && [[ ! -e $t/occ-dry ]]'
 "$r/bin/install" --no-plugins >"$t/i2.log"
 check "second install is a no-op" '! grep -qE "^(create|update)" "$t/i2.log" && [[ -z $(find "$t/new" -name "*.vstack-bak-*") ]]'
 echo "my local edit" >"$n/AGENTS.md"
