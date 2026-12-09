@@ -2,8 +2,9 @@
 # Mirror the local omp setup into this repo's omp/ directory.
 #
 # Copies an allowlist of files from ~/.omp, redacts machine-specific paths and
-# credentials, refuses to continue if any secret scanner or PII check hits, then
-# commits and pushes only when the mirror changed.
+# credentials, applies the local redaction rules (bin/redact), refuses to
+# continue if any secret scanner or PII check hits, then commits and pushes
+# only when the mirror changed.
 #
 #   bin/sync --dry-run    build and scan the mirror, print what would change
 #   bin/sync              build, scan, commit, push (repo must be clean, on main)
@@ -66,6 +67,11 @@ trap on_exit EXIT
 for tool in git jq rsync perl gitleaks betterleaks brew; do
 	command -v "$tool" >/dev/null || die "missing required tool: $tool"
 done
+
+# Local redaction rules (bin/redact). Required, so a lost file cannot silently
+# switch redaction off; an empty file means no rules.
+rules=$HOME/.config/vstack/redactions.tsv
+[[ -f $rules ]] || die "missing $rules (redaction rules; an empty file means none)"
 
 # Update the checkout first, and re-run the updated script if it changed, so a
 # run always mirrors with the current allowlist and redaction rules.
@@ -169,6 +175,20 @@ jq -n \
 find "$out" -type f -print0 | HOME_PATH=$HOME xargs -0 perl -pi -e 's/\Q$ENV{HOME_PATH}\E/__HOME__/g'
 # manage_skill provenance (session IDs, project paths) is local bookkeeping.
 find "$out" -type f -name SKILL.md -print0 | xargs -0 perl -0pi -e 's/^x-omp-provenance:\n(?:[ \t]+.*\n)*//m'
+# Local rules: matches with a replacement are rewritten. A file that still
+# matches is left out of the mirror, a skill as a whole, and the sync goes on.
+(cd "$out" && find . \( -type f -o -type l \) -print0 | "$repo/bin/redact" "$rules") >"$tmp/matched" ||
+	die "redaction failed; nothing was written"
+while IFS= read -r f; do
+	f=${f#./}
+	if [[ $f =~ ^agent/(skills|managed-skills)/[^/]+/ ]]; then f=${BASH_REMATCH[0]%/}; fi
+	[[ -e $out/$f || -L $out/$f ]] || continue
+	rm -rf "${out:?}/$f"
+	log "left out of the mirror: $f"
+done <"$tmp/matched"
+left=$(cd "$out" && find . \( -type f -o -type l \) -print0 | "$repo/bin/redact" --check "$rules") ||
+	die "redaction failed; nothing was written"
+[[ -z $left ]] || die "redaction rules still match after leaving files out: $left"
 
 # --- scan -------------------------------------------------------------------
 forbidden=$(find "$out" -type f \( -name '*.bak*' -o -name '*.db' -o -name '*.db-*' -o -name '*cred*' \

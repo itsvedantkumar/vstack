@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Apply local redaction rules to files, and list the files a rule still matches.
+#
+#   ... | bin/redact <rules>           rewrite the files in place, then list matches
+#   ... | bin/redact --check <rules>   list matches only
+#
+# Files come on stdin as NUL-separated paths (find -print0, git ls-files -z).
+# Output: one line per file whose content or path (for a symlink, its target)
+# matches a rule.
+#
+# <rules> holds one rule per line: `pattern<TAB>replacement`, or just `pattern`.
+# Patterns are case-insensitive Perl regexes; the replacement is literal text.
+# A rule with a replacement rewrites every match. A bare pattern has no rewrite,
+# so its matches are only listed and the caller decides. Blank lines and lines
+# starting with # are skipped, as is trailing whitespace. A pattern perl warns
+# about or one that matches the empty string is refused, and so is a file name
+# containing a newline. Binary files are not read.
+#
+# The rules file is local to one machine: never commit or mirror it.
+set -euo pipefail
+
+check=0
+if [[ ${1:-} == --check ]]; then
+	check=1
+	shift
+fi
+[[ $# -eq 1 ]] || {
+	echo "usage: bin/redact [--check] <rules>" >&2
+	exit 2
+}
+[[ -f $1 ]] || {
+	echo "redact: no rules file at $1" >&2
+	exit 2
+}
+
+# shellcheck disable=SC2016 # the program is perl, not shell
+RULES=$1 CHECK=$check xargs -0 perl -e '
+	use strict;
+	use warnings;
+	my @rules;
+	open my $fh, "<", $ENV{RULES} or die "redact: $ENV{RULES}: $!\n";
+	while (my $line = <$fh>) {
+		$line =~ s/\s+\z//;
+		next if $line =~ /^\s*(?:#|$)/;
+		my ($pattern, $to) = split /\t/, $line, 2;
+		# A pattern perl only warns about, or one that matches the empty
+		# string (and so every file), is as bad as one that does not compile.
+		my $re = eval { use warnings FATAL => "all"; qr/$pattern/i };
+		if (!defined $re || "" =~ $re) {
+			print STDERR "redact: bad pattern on line $. of $ENV{RULES}\n";
+			exit 2;
+		}
+		push @rules, [$re, $to];
+	}
+	close $fh;
+	my $matches = sub { my ($text) = @_; scalar grep { $text =~ $_->[0] } @rules };
+	for my $file (@ARGV) {
+		die "redact: a file name contains a newline\n" if $file =~ /\n/;
+		my $hit = $matches->($file);
+		if (-l $file) {
+			$hit ||= $matches->(readlink($file) // "");
+		} elsif (-f $file && -T _) {
+			open my $in, "<", $file or die "redact: $file: $!\n";
+			my $text = do { local $/; <$in> } // "";
+			close $in;
+			if (!$ENV{CHECK}) {
+				my $new = $text;
+				for my $rule (@rules) {
+					next unless defined $rule->[1];
+					$new =~ s/$rule->[0]/$rule->[1]/g;
+				}
+				if ($new ne $text) {
+					# Replaced, not written through, so a read-only file works too.
+					my $mode = (stat $file)[2] & 07777;
+					unlink $file or die "redact: $file: $!\n";
+					open my $out, ">", $file or die "redact: $file: $!\n";
+					print {$out} $new;
+					close $out or die "redact: $file: $!\n";
+					chmod $mode, $file or die "redact: $file: $!\n";
+					$text = $new;
+				}
+			}
+			$hit ||= $matches->($text);
+		}
+		print "$file\n" if $hit;
+	}
+' --

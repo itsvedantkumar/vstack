@@ -1,6 +1,6 @@
 # vstack
 
-My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a software factory: an orchestrator that clarifies, plans, pins the plan as a goal, delegates by model capability, and gates everything on tests, independent review and security checks.
+My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup: guidelines, settings, skills, tools and dotfiles.
 
 **This repo is a mirror of my local setup, synced every 4 days** by `bin/sync` from a launchd agent on my machine. Nothing under `omp/` is edited here; the local setup is the source of truth.
 
@@ -56,6 +56,7 @@ bin/install
 - `bin/sync --dry-run` builds the mirror in a temp dir, scans it, and prints what would change. `bin/sync` also commits and pushes when something changed.
 - `bin/schedule` installs the launchd agent for the clone it runs from: `bin/sync --scheduled` daily at 11:00 (runs on wake if missed), which syncs when the last sync is 4+ days old, with the PATH of the shell that ran `bin/schedule`. A failed scheduled run posts a macOS notification. Log: `~/Library/Logs/vstack-sync.log`.
 - Only an allowlist is read (top of `bin/sync`); sessions, memories, databases, auth, caches, handoff briefs and backups never are. The home path becomes `__HOME__`, skill provenance is stripped, MCP credentials become placeholders, and nothing is written if gitleaks, betterleaks, a home-path check or an email check hits.
+- Redaction rules: `bin/sync` needs `~/.config/vstack/redactions.tsv` (never mirrored; an empty file means no rules). Each line is `pattern<TAB>replacement` or a bare `pattern`, a case-insensitive Perl regex. Matches with a replacement are rewritten in the mirror; a file that still matches a rule is left out, a skill as a whole.
 - `tests/run.sh` runs sync and install against a fixture home in a temp dir.
 
 ## Context budget

@@ -16,6 +16,13 @@ fail() {
 }
 check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
+# With the developer's own redaction rules on this machine, no hand-written
+# file (everything outside omp/) may match one. bin/sync guards omp/ itself.
+own_rules=$HOME/.config/vstack/redactions.tsv
+if [[ -f $own_rules ]]; then
+	check "tracked files outside omp/ match no local redaction rule" 'hits=$(cd "$src" && git ls-files -z -- . ":(exclude)omp" | bin/redact --check "$own_rules") && [[ -z $hits ]]'
+fi
+
 export HOME=$t/home
 export TMPDIR=$t/tmp
 mkdir -p "$HOME" "$TMPDIR"
@@ -78,6 +85,11 @@ mkdir -p "$a/rules" "$a/extensions" "$a/sessions/-x" "$a/skills/cloudflare-secur
 	"$a/managed-skills/security-gate" "$a/managed-skills/project-tab" "$a/managed-skills/omp-config-guardrails" \
 	"$a/managed-skills/new-skill" "$a/handoffs" "$o/plugins" "$HOME/Projects/misc/scratch/.omp" "$HOME/Projects/misc/scratch/work"
 echo "# guidelines" >"$a/AGENTS.md"
+echo "Welcome to my Moon Base." >>"$a/AGENTS.md"
+# Local redaction rules: one rewrite, one bare pattern; CRLF and trailing
+# whitespace must not change either.
+mkdir -p "$HOME/.config/vstack"
+printf '# rules\r\n\r\nmy moon base\tmy setup\r\nzebra-codename \t\r\n' >"$HOME/.config/vstack/redactions.tsv"
 echo "- rule" >"$a/RULES.md"
 echo "advisors: []" >"$a/WATCHDOG.yml"
 printf 'bash:\n  patterns:\n    - match: rm -rf %s*\n      approval: deny\n' "$HOME" >"$a/config.yml"
@@ -134,6 +146,7 @@ m=$r/omp/agent
 check "home path redacted to __HOME__" 'grep -q "rm -rf __HOME__\*" "$m/config.yml" && ! grep -rq "$HOME" "$r/omp"'
 check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "$r/omp" && grep -q "^name: security-gate" "$m/managed-skills/security-gate/SKILL.md"'
 check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
+check "a redaction rule rewrites the mirror, not the source" 'grep -qx "Welcome to my setup\." "$m/AGENTS.md" && ! grep -rqi "moon base" "$r/omp" && grep -q "my Moon Base" "$a/AGENTS.md"'
 h=$r/omp/home
 check "dotfiles mirrored with home path redacted" 'grep -q "__HOME__/.local/bin" "$h/.zshrc" && [[ -f $h/.gitconfig && -f $h/.config/git/ignore ]]'
 check "Ghostty config in a path with spaces mirrored" 'grep -q "theme = dark" "$h/Library/Application Support/com.mitchellh.ghostty/config.ghostty"'
@@ -174,6 +187,35 @@ sed -i.tmp '$d' "$a/AGENTS.md" && rm "$a/AGENTS.md.tmp"
 echo "mail me at someone@gmail.com" >>"$a/RULES.md"
 if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
 sed -i.tmp '$d' "$a/RULES.md" && rm "$a/RULES.md.tmp"
+
+# A bare pattern has no rewrite: what matches it is left out (a skill as a
+# whole) and the rest still syncs. The mirror itself does not change here.
+rules=$HOME/.config/vstack/redactions.tsv
+echo "notes on Zebra-Codename" >"$a/rules/z.md"
+mkdir -p "$a/managed-skills/zebra-codename-helper" "$a/skills/multi"
+echo "plain" >"$a/managed-skills/zebra-codename-helper/SKILL.md"
+echo "skill" >"$a/skills/multi/SKILL.md"
+echo "see zebra-codename" >"$a/skills/multi/ref.md"
+if "$r/bin/sync" >"$t/sync10.log" 2>&1; then pass "sync continues past a redaction match"; else fail "sync continues past a redaction match"; fi
+check "a file matching a bare pattern is left out, the rest stays" '[[ ! -e $m/rules/z.md && -f $m/rules/r.md ]] && grep -q "left out of the mirror: agent/rules/z.md" "$t/sync10.log"'
+check "a match in a path leaves the file out" '[[ ! -e $m/managed-skills/zebra-codename-helper ]]'
+check "a match inside a skill leaves the whole skill out" '[[ ! -e $m/skills/multi ]]'
+check "nothing matching a rule reaches the repo" '! grep -rqi "zebra-codename" "$r/omp" && [[ -z $(git -C "$r" status --porcelain) ]]'
+rm -rf "$a/rules/z.md" "$a/managed-skills/zebra-codename-helper" "$a/skills/multi"
+cp "$rules" "$t/rules.keep"
+# Rules that do not compile, only draw a warning, or match every file.
+for bad in '(' 'zebra\y' 'zebra-codename|'; do
+	cp "$t/rules.keep" "$rules" && printf '%s\n' "$bad" >>"$rules"
+	if "$r/bin/sync" --dry-run >"$t/sync11.log" 2>&1; then fail "invalid redaction rule $bad stops the sync"; else pass "invalid redaction rule $bad stops the sync"; fi
+	check "invalid redaction rule $bad is not printed" '! grep -qi zebra "$t/sync11.log"'
+done
+rm "$rules"
+if "$r/bin/sync" --dry-run >"$t/sync12.log" 2>&1; then fail "missing redaction rules stop the sync"; else pass "missing redaction rules stop the sync"; fi
+cp "$t/rules.keep" "$rules"
+mkdir "$t/ro" && echo "see my moon base" >"$t/ro/a.md" && chmod 444 "$t/ro/a.md"
+check "a read-only file is rewritten and stays read-only" '(cd "$t/ro" && printf "a.md\0" | "$r/bin/redact" "$rules" >/dev/null) && grep -qx "see my setup" "$t/ro/a.md" && [[ $(stat -f %Lp "$t/ro/a.md") == 444 ]]'
+mkdir "$t/nl" && touch "$t/nl/$(printf 'a\nb')"
+check "a file name with a newline stops redaction" '! (cd "$t/nl" && find . -type f -print0 | "$r/bin/redact" --check "$rules" >/dev/null 2>&1)'
 
 # A change pushed elsewhere is pulled before the mirror is built, and the
 # updated script is the one that runs.
