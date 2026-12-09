@@ -19,7 +19,7 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
 | `tools/Brewfile` | Every Homebrew formula and cask, and the cargo and go installs on my machine, grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
 | `tools/mise.toml` | Runtimes and CLIs managed by mise, grouped the same way: node, go, rust, bun, gh, ripgrep, ... and every global npm CLI (`npm:` backend, so they survive Node upgrades) |
-| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `wt`, `deploy`, `new-branch`, `decision`, `token-cost`, `codex-vercel`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
+| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `codex-vercel`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow
 
