@@ -1,0 +1,65 @@
+# Identity lives in ~/.gitconfig.local (not mirrored to vstack).
+[include]
+	path = ~/.gitconfig.local
+[init]
+	defaultBranch = main
+[core]
+	editor = nano
+	excludesfile = ~/.gitignore_global
+	pager = delta
+[interactive]
+	diffFilter = delta --color-only
+[delta]
+	navigate = true
+	line-numbers = true
+	side-by-side = false
+[merge]
+	conflictstyle = zdiff3
+[diff]
+	colorMoved = default
+	algorithm = histogram
+[pull]
+	rebase = true
+[push]
+	autoSetupRemote = true
+	followTags = false
+[fetch]
+	prune = true
+	pruneTags = true
+[rebase]
+	autoStash = true
+	autoSquash = true
+[rerere]
+	enabled = true
+[commit]
+	verbose = true
+[branch]
+	sort = -committerdate
+[tag]
+	sort = version:refname
+[column]
+	ui = auto
+[help]
+	autocorrect = prompt
+[alias]
+	st = status -sb
+	co = checkout
+	br = branch
+	ci = commit
+	cm = commit -m
+	amend = commit --amend --no-edit
+	last = log -1 HEAD --stat
+	lg = log --graph --abbrev-commit --decorate --format=format:'%C(bold blue)%h%C(reset) %C(dim white)%an%C(reset) %C(green)(%ar)%C(reset)%C(auto)%d%C(reset) %s'
+	unstage = restore --staged
+	undo = reset --soft HEAD~1
+	wip = !git add -A && git commit -m 'wip' --no-verify
+	nuke = !git reset --hard && git clean -fd
+	sync = !git pull --rebase && git push
+	cleanup = !git branch --merged main | grep -v '\\*\\|main\\|master' | xargs -r git branch -d
+	root = rev-parse --show-toplevel
+[credential "https://github.com"]
+	helper = 
+	helper = !gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !gh auth git-credential

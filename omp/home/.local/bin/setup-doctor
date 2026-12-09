@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# setup-doctor: check that everything my day-to-day setup relies on is in place.
+#
+#   setup-doctor          print one line per check, exit 1 if any check fails
+#
+# The result is also written to ~/.local/state/setup/doctor.txt (first line
+# "ok" or "fail <count>", then the failures), which the omp setup-health
+# extension shows at session start.
+set -uo pipefail
+
+state=${XDG_STATE_HOME:-$HOME/.local/state}/setup
+mkdir -p "$state"
+failures=()
+
+ok() { printf 'ok    %s\n' "$1"; }
+warn() { printf 'warn  %s\n' "$1"; }
+fail() { printf 'FAIL  %s\n' "$1"; failures+=("$1"); }
+
+# Tools the skills, agents and scripts call by name.
+for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker \
+	gitleaks betterleaks trufflehog trivy osv-scanner semgrep nuclei nmap testssl.sh \
+	zizmor scorecard subfinder httpx actionlint shellcheck ast-grep; do
+	if command -v "$tool" >/dev/null; then ok "$tool"; else fail "$tool missing"; fi
+done
+
+# security-gate pipes subfinder into ProjectDiscovery's httpx; the Python
+# httpx package ships a CLI with the same name.
+if command -v httpx >/dev/null; then
+	if grep -q 'Current Version' <<<"$(httpx -version 2>&1)"; then ok "httpx is ProjectDiscovery's"
+	else fail "httpx on PATH is not ProjectDiscovery's ($(command -v httpx))"; fi
+fi
+
+if gh auth status >/dev/null 2>&1; then ok "gh signed in"; else fail "gh not signed in (gh auth login)"; fi
+if docker info >/dev/null 2>&1; then ok "docker running"; else warn "docker not running (needed for ZAP scans)"; fi
+
+for job in com.itsvedantkumar.vstack-sync com.itsvedantkumar.setup-upgrade; do
+	if launchctl list "$job" >/dev/null 2>&1; then ok "launchd $job"; else fail "launchd job $job not loaded"; fi
+done
+
+stamp=$HOME/.local/share/vstack-mirror/.git/vstack-last-sync
+if [[ -f $stamp ]] && [[ -z $(find "$stamp" -mtime +5) ]]; then ok "vstack synced within 5 days"
+else fail "vstack has not synced for 5+ days (see ~/Library/Logs/vstack-sync.log)"; fi
+
+if ((${#failures[@]})); then
+	{ echo "fail ${#failures[@]}"; printf '%s\n' "${failures[@]}"; } >"$state/doctor.txt"
+	exit 1
+fi
+echo ok >"$state/doctor.txt"

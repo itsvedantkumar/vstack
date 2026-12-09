@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# ~/.local/bin/token-cost - Count tokens and estimate cost
+# Usage: echo "your text" | token-cost
+#        token-cost file.txt
+
+python3 -c "
+import sys
+try:
+    import tiktoken
+except ImportError:
+    print('Install tiktoken: pip install tiktoken')
+    sys.exit(1)
+
+# Read input
+if len(sys.argv) > 1:
+    with open(sys.argv[1], 'r') as f:
+        text = f.read()
+else:
+    text = sys.stdin.read()
+
+# Models to check
+models = [
+    ('claude-3-haiku', 0.00025, 0.00125),
+    ('claude-3-sonnet', 0.003, 0.015),
+    ('claude-3-opus', 0.015, 0.075),
+    ('gpt-4-turbo', 0.01, 0.03),
+    ('gpt-3.5-turbo', 0.0005, 0.0015),
+]
+
+# Count tokens for Claude (similar to GPT-4)
+enc = tiktoken.encoding_for_model('gpt-4')
+tokens = len(enc.encode(text))
+
+print(f'Tokens: {tokens:,}')
+print(f'Characters: {len(text):,}')
+print()
+print('Estimated cost (input only):')
+for model, input_price, output_price in models:
+    cost = tokens * input_price / 1000
+    print(f'  {model:20s} \${cost:.4f}')
+"

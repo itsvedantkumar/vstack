@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# ~/.local/bin/new-branch - Create branch with conventional naming
+set -e
+
+TYPE=$1
+DESC=$2
+
+if [ -z "$TYPE" ] || [ -z "$DESC" ]; then
+  echo "Usage: new-branch <type> <description>"
+  echo ""
+  echo "Types:"
+  echo "  feat     - New feature"
+  echo "  fix      - Bug fix"
+  echo "  docs     - Documentation"
+  echo "  refactor - Code refactoring"
+  echo "  test     - Adding tests"
+  echo "  chore    - Maintenance"
+  echo ""
+  echo "Example:"
+  echo "  new-branch feat user-authentication"
+  echo "  new-branch fix login-redirect"
+  exit 1
+fi
+
+# Get ticket from current branch if exists
+CURRENT=$(git branch --show-current)
+TICKET=$(echo "$CURRENT" | grep -oE '[A-Z]+-[0-9]+' || true)
+
+# Create branch name
+DESC_CLEAN=$(echo "$DESC" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-\|-$//g')
+
+if [ -n "$TICKET" ]; then
+  BRANCH="${TYPE}/${TICKET}-${DESC_CLEAN}"
+else
+  BRANCH="${TYPE}/${DESC_CLEAN}"
+fi
+
+# Create branch
+git checkout -b "$BRANCH"
+echo "Created branch: $BRANCH"

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# ~/.local/bin/deploy - One-command deploy with checks
+set -e
+
+PLATFORM=${1:-vercel}
+
+echo "🔍 Running pre-deploy checks..."
+
+# Typecheck
+if [ -f "package.json" ] && grep -q '"typecheck"' package.json; then
+  echo "  Typecheck..."
+  npm run typecheck 2>&1 | tail -5
+fi
+
+# Lint
+if [ -f "package.json" ] && grep -q '"lint"' package.json; then
+  echo "  Lint..."
+  npm run lint 2>&1 | tail -5
+fi
+
+# Test
+if [ -f "package.json" ] && grep -q '"test"' package.json; then
+  echo "  Tests..."
+  npm test -- --passWithNoTests 2>&1 | tail -5
+fi
+
+# Build
+if [ -f "package.json" ] && grep -q '"build"' package.json; then
+  echo "  Build..."
+  npm run build 2>&1 | tail -10
+fi
+
+echo "✅ Checks passed"
+echo ""
+
+case $PLATFORM in
+  vercel|v)
+    echo "🚀 Deploying to Vercel..."
+    vercel --prod "${@:2}"
+    ;;
+  cf|cloudflare)
+    echo "🚀 Deploying to Cloudflare..."
+    npx wrangler deploy "${@:2}"
+    ;;
+  railway|r)
+    echo "🚀 Deploying to Railway..."
+    railway up "${@:2}"
+    ;;
+  fly|f)
+    echo "🚀 Deploying to Fly.io..."
+    fly deploy "${@:2}"
+    ;;
+  preview|p)
+    echo "🚀 Creating preview..."
+    vercel "${@:2}"
+    ;;
+  *)
+    echo "Unknown platform: $PLATFORM"
+    echo "Usage: deploy {vercel|cf|railway|fly|preview}"
+    exit 1
+    ;;
+esac

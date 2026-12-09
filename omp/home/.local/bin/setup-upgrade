@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# setup-upgrade: upgrade everything I install, check the setup, and notify me.
+#
+#   setup-upgrade               brew, mise, global npm and omp plugin upgrades,
+#                               then setup-doctor; ends with a macOS notification
+#   setup-upgrade --schedule    run it weekly (Monday 10:00) via launchd
+#   setup-upgrade --unschedule  stop the weekly run
+#
+# Log: ~/Library/Logs/setup-upgrade.log
+set -uo pipefail
+
+label=com.itsvedantkumar.setup-upgrade
+plist=$HOME/Library/LaunchAgents/$label.plist
+log=$HOME/Library/Logs/setup-upgrade.log
+domain=gui/$(id -u)
+
+notify() {
+	osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true
+}
+
+case ${1:-} in
+--schedule | --unschedule)
+	launchctl bootout "$domain/$label" 2>/dev/null || true
+	if [[ $1 == --unschedule ]]; then
+		rm -f "$plist"
+		echo "removed $label"
+		exit 0
+	fi
+	mkdir -p "$(dirname "$plist")" "$(dirname "$log")"
+	cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$label</string>
+	<key>ProgramArguments</key><array><string>$(command -v "$0")</string></array>
+	<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+	<key>StandardOutPath</key><string>$log</string>
+	<key>StandardErrorPath</key><string>$log</string>
+</dict>
+</plist>
+EOF
+	# The tools live on the PATH of my shell (mise, Homebrew, ~/.local/bin).
+	plutil -replace EnvironmentVariables -json "$(jq -n --arg p "$PATH" '{PATH: $p}')" "$plist"
+	launchctl bootstrap "$domain" "$plist"
+	echo "loaded $label: weekly on Monday at 10:00, log $log"
+	exit 0
+	;;
+"") ;;
+*)
+	sed -n '2,9p' "$0" >&2
+	exit 2
+	;;
+esac
+
+echo "== $(date '+%Y-%m-%dT%H:%M:%S%z') setup-upgrade"
+failed=()
+step() {
+	echo "-- $*"
+	"$@" || failed+=("$1 $2")
+}
+
+brew_n=$(brew outdated --quiet 2>/dev/null | wc -l | tr -d ' ')
+mise_n=$(mise outdated --json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
+npm_n=$(npm outdated -g --json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
+
+step brew update --quiet
+step brew upgrade
+step brew cleanup
+step mise upgrade --yes
+step mise prune --yes
+step npm update -g
+step mise reshim
+step omp plugin upgrade
+
+echo "-- setup-doctor"
+doctor_out=$(setup-doctor)
+doctor=$?
+printf '%s\n' "$doctor_out"
+
+summary="Upgraded $brew_n brew, $mise_n mise, $npm_n npm packages."
+if ((${#failed[@]})); then summary+=" Failed: ${failed[*]}."; fi
+if ((doctor)); then
+	summary+=" Doctor: $(grep -c '^FAIL' <<<"$doctor_out") problems, run setup-doctor."
+else
+	summary+=" Doctor: all good."
+fi
+echo "$summary"
+notify "Setup upgrade" "$summary"
+((${#failed[@]} == 0 && doctor == 0))

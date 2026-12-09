@@ -1,0 +1,44 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.Spotlight-V100
+.Trashes
+
+# Editors / IDEs
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.cursor/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+.envrc.local
+
+# Logs & deps caches
+*.log
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build / tooling output (project gitignores still own these too)
+.DS_Store
+.direnv/
+.turbo/
+.cache/
+
+# Claude Code local
+.claude/settings.local.json
+
+**/.claude/.cc-writes/
