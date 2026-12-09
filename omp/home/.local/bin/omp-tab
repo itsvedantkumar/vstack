@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# omp-tab: start omp on a prompt in a project folder, in a new Ghostty tab.
+#
+#   omp-tab <project dir> <prompt>
+#
+# Opens the tab in the front window (a new window when there is none), runs
+# `omp '<prompt>'` there, leaves the focus where it was and waits until omp is
+# up ("opened tab N"). Exit 1: Ghostty could not be driven, nothing opened.
+# Exit 3: a tab opened but omp was not confirmed; look at it before retrying.
+# It never types into a running session: a session that waits on a
+# question would take the text as its answer. To reach a running session,
+# message it (agent://<pid>), as the project-tab skill does.
+# Needs macOS and Ghostty 1.4+ (AppleScript).
+set -euo pipefail
+
+die() {
+	echo "omp-tab: $1" >&2
+	exit "${2:-1}"
+}
+[[ $# -eq 2 && -n $1 && -n $2 ]] || die "usage: omp-tab <project dir> <prompt>" 2
+[[ $2 != *[[:cntrl:]]* ]] || die "the prompt must be one line without control characters" 2
+dir=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd) || die "no such folder: $1" 2
+# The prompt as one single-quoted shell word for the new tab's command line.
+q="'"
+command="omp '${2//$q/$q\\$q$q}'"
+# The tab's shell reads it as one terminal line, which holds at most 1023 bytes.
+(($(printf %s "$command" | wc -c) <= 1000)) || die "the prompt is too long for a command line: put the text in a file and name the file" 2
+
+# Constant AppleScript: every value arrives as argv, nothing is interpolated.
+id=$(
+	osascript - "$dir" "$command"$'\n' <<'EOF'
+on run argv
+	set {theDir, theCommand} to argv
+	tell application "Ghostty"
+		set cfg to new surface configuration
+		set initial working directory of cfg to theDir
+		set initial input of cfg to theCommand
+		if (count of windows) is 0 then
+			set t to selected tab of (new window with configuration cfg)
+		else
+			set w to front window
+			set prev to selected tab of w
+			set t to new tab in w with configuration cfg
+			select tab prev
+		end if
+		return id of t
+	end tell
+end run
+EOF
+) || die "could not drive Ghostty"
+
+# omp names its tab "π …" once it is up.
+for _ in {1..30}; do
+	sleep 0.5
+	n=$(
+		osascript - "$id" <<'EOF'
+on run argv
+	tell application "Ghostty"
+		repeat with w in windows
+			repeat with t in tabs of w
+				if (id of t) is (item 1 of argv) and (name of t) starts with "π" then return index of t
+			end repeat
+		end repeat
+	end tell
+	return ""
+end run
+EOF
+	) || n=""
+	if [[ -n $n ]]; then
+		echo "opened tab $n"
+		exit 0
+	fi
+done
+die "a tab opened in $dir, but omp was not confirmed within 15 seconds: look at that tab before starting another" 3

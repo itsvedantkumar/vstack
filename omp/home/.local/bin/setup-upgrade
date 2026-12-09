@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # setup-upgrade: upgrade everything I install, check the setup, and notify me.
 #
-#   setup-upgrade               brew, mise, global npm and omp plugin upgrades,
+#   setup-upgrade               brew, mise, global npm, omp plugin and control center upgrades,
 #                               then setup-doctor; ends with a macOS notification
 #   setup-upgrade --schedule    run it weekly (Monday 10:00) via launchd
 #   setup-upgrade --unschedule  stop the weekly run
@@ -71,6 +71,15 @@ step mise upgrade --yes
 step mise prune --yes
 step mise reshim
 step omp plugin upgrade
+# The control center runs from its own clone (made by vstack's bin/control-center);
+# after `bin/control-center --remove` the clone stays but the launcher is gone.
+occ_app=$HOME/.local/share/omp-control-center-app
+if [[ -d $occ_app/.git && -x $HOME/.local/bin/occ ]]; then
+	export GIT_TERMINAL_PROMPT=0
+	step git -C "$occ_app" pull --ff-only --quiet
+	step bun install --cwd="$occ_app" --frozen-lockfile --production
+	step occ install
+fi
 
 echo "-- setup-doctor"
 doctor_out=$(setup-doctor)

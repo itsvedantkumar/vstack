@@ -19,7 +19,7 @@ fail() { printf 'FAIL  %s\n' "$1"; failures+=("$1"); }
 # Tools the skills, agents and scripts call by name.
 for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker vercel wrangler \
 	gitleaks betterleaks trufflehog trivy osv-scanner semgrep nuclei nmap testssl.sh \
-	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep; do
+	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep omp-tab; do
 	if command -v "$tool" >/dev/null; then ok "$tool"; else fail "$tool missing"; fi
 done
 
@@ -32,6 +32,21 @@ fi
 
 if gh auth status >/dev/null 2>&1; then ok "gh signed in"; else fail "gh not signed in (gh auth login)"; fi
 if docker info >/dev/null 2>&1; then ok "docker running"; else warn "docker not running (needed for ZAP scans)"; fi
+
+# This setup expects Ghostty 1.4+: the control center tab and omp-tab drive it
+# through AppleScript, which older versions lack.
+ghostty=/Applications/Ghostty.app/Contents/MacOS/ghostty
+if [[ -x $ghostty ]]; then
+	ghostty_v=$("$ghostty" --version 2>/dev/null | awk 'NR==1 {print $2}')
+	IFS=. read -r g_major g_minor _ <<<"$ghostty_v"
+	g_major=${g_major%%[!0-9]*} g_minor=${g_minor%%[!0-9]*}
+	if ((${g_major:-0} > 1 || (${g_major:-0} == 1 && ${g_minor:-0} >= 4))); then ok "Ghostty $ghostty_v"
+	else fail "Ghostty ${ghostty_v:-?} is older than 1.4 (brew upgrade --cask ghostty, or update it from its menu)"; fi
+else
+	fail "Ghostty missing (brew install --cask ghostty)"
+fi
+if [[ -x $HOME/.local/bin/occ && -f $HOME/.omp/agent/extensions/control-center.ts ]]; then ok "control center installed"
+else warn "control center not installed (run bin/control-center in the vstack checkout)"; fi
 
 for job in com.itsvedantkumar.vstack-sync com.itsvedantkumar.setup-upgrade; do
 	if launchctl list "$job" >/dev/null 2>&1; then ok "launchd $job"; else fail "launchd job $job not loaded"; fi
