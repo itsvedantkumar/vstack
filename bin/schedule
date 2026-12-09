@@ -29,14 +29,15 @@ cat >"$plist" <<EOF
 	<key>ProgramArguments</key>
 	<array><string>$repo/bin/sync</string><string>--scheduled</string></array>
 	<key>WorkingDirectory</key><string>$repo</string>
-	<key>EnvironmentVariables</key>
-	<dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
 	<key>StartCalendarInterval</key><dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
 	<key>StandardOutPath</key><string>$log</string>
 	<key>StandardErrorPath</key><string>$log</string>
 </dict>
 </plist>
 EOF
+# The sync needs the same tools I use (nvm/mise npm, cargo, go) to list global
+# installs, so the job runs with the PATH of the shell that ran bin/schedule.
+plutil -replace EnvironmentVariables -json "$(jq -n --arg p "$PATH" '{PATH: $p}')" "$plist"
 plutil -lint "$plist" >/dev/null
 launchctl bootstrap "$domain" "$plist"
 echo "loaded $label: $repo/bin/sync --scheduled daily at 11:00 (syncs when the last sync is 4+ days old), log $log"
