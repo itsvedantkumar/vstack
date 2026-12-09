@@ -64,9 +64,28 @@ oxipng	Data and media
 pngquant	Data and media
 coreutils	Shell and terminal
 tmux	Shell and terminal
-chisel	Apple development
+chisel	Security
 obsidian	Apps
 raycast	Apps
 zed	Apps
 icu4c@78	Libraries
 httpx	Security
+node	Languages and build
+bun	Languages and build
+deno	Languages and build
+rust	Languages and build
+uv	Languages and build
+go	Languages and build
+gh	Git
+delta	Git
+lazygit	Git
+eza	Shell and terminal
+bat	Shell and terminal
+fd	Shell and terminal
+sd	Shell and terminal
+zoxide	Shell and terminal
+starship	Shell and terminal
+direnv	Shell and terminal
+fzf	Shell and terminal
+ripgrep	Shell and terminal
+yq	Data and media
