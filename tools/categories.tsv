@@ -44,8 +44,6 @@ mise	Languages and build
 pipx	Languages and build
 tsx	Languages and build
 corepack	Languages and build
-go	Languages and build
-gofmt	Languages and build
 serve	Languages and build
 awscli	Cloud and infra
 azure-cli	Cloud and infra
