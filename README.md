@@ -12,14 +12,14 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `agent/RULES.md`, `agent/rules/` | Hard rules; these also reach subagents |
 | `agent/config.yml` | Model roles and fallbacks, guardrails, status line, plan-on-startup |
 | `agent/WATCHDOG.yml` | Advisor reviewers (live and final) |
-| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days) |
+| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days). `control-center.ts` is written by `occ install` with this machine's paths and is not mirrored. |
 | `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `grill-me`, `project-tab`, `omp-config-guardrails` |
 | `agent/mcp.json` | MCP servers: Context7 always on; GitHub, Vercel and Cloudflare API defined but off, mounted when a task needs one (`o2ctl mcp mount <name>`). Credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
 | `tools/Brewfile` | Every Homebrew formula and cask, and the cargo and go installs on my machine, grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
 | `tools/mise.toml` | Runtimes and CLIs managed by mise, grouped the same way: node, go, rust, bun, gh, ripgrep, ... and every global npm CLI (`npm:` backend, so they survive Node upgrades) |
-| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `codex-vercel`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
+| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `codex-vercel`, `setup-upgrade`, `setup-doctor`, `omp-tab` (hands a prompt to an omp session in a project folder, in a Ghostty tab). Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow
 
@@ -43,9 +43,10 @@ bin/install
 ```
 
 - Idempotent: identical files are skipped.
-- Tools: places the mise config, runs `mise install`, then `brew bundle` on the Brewfile, which installs anything missing and upgrades anything outdated. Skip with `--no-tools`.
+- Tools: places the mise config, runs `mise install`, installs Ghostty when `/Applications/Ghostty.app` is missing, sets up the control center, then runs `brew bundle` on the Brewfile, which installs anything missing and upgrades anything outdated. Skip with `--no-tools`.
+- Control center (`occ`, a private repository): `bin/control-center` clones it into `~/.local/share/omp-control-center-app` and runs `occ install`, so every omp session started in Ghostty pins it as the first tab. The first such session makes macOS ask once whether Ghostty may be controlled. Without access to the repository the install prints a note and continues. Undo with `bin/control-center --remove`.
 - Dotfiles and scripts go to `$HOME`; skip with `--no-home`. Put your git `[user]` in `~/.gitconfig.local`.
-- Keep it current: `setup-upgrade --schedule` upgrades Homebrew, mise, global npm and omp plugins every Monday at 10:00, runs `setup-doctor` (every tool the skills call, ProjectDiscovery's `httpx`, gh auth, Docker, launchd jobs, last vstack sync) and posts a macOS notification with the result.
+- Keep it current: `setup-upgrade --schedule` upgrades Homebrew, mise, global npm, omp plugins and the control center every Monday at 10:00, runs `setup-doctor` (every tool the skills call, ProjectDiscovery's `httpx`, gh auth, Docker, Ghostty 1.4+, the control center, launchd jobs, last vstack sync) and posts a macOS notification with the result.
 - A differing existing file is copied to `<file>.vstack-bak-<timestamp>` before it is replaced. Nothing is deleted.
 - Plugins install as `name@marketplace` only; version drift is reported, not forced.
 - Then sign in to MCP servers (`/mcp`) and provide the `${...}` placeholders in `mcp.json` from your environment, e.g. `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.

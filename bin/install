@@ -4,7 +4,7 @@
 #   bin/install --dry-run     print every action, change nothing
 #   bin/install               install
 #   bin/install --no-plugins  skip marketplace/npm plugin installs
-#   bin/install --no-tools    skip mise and brew bundle
+#   bin/install --no-tools    skip mise, Ghostty, the control center and brew bundle
 #   bin/install --no-home     skip dotfiles and ~/.local/bin scripts
 #
 # Files: an identical file is left alone; a different existing file is first
@@ -14,7 +14,8 @@
 # VSTACK_OMP_DIR (default ~/.omp), VSTACK_PROJECTS_DIR (default ~/Projects) and
 # VSTACK_HOME_DIR (default $HOME, for dotfiles) override the targets; tests use
 # them. With VSTACK_OMP_DIR set elsewhere and no VSTACK_HOME_DIR, dotfiles are
-# skipped rather than written to the real home.
+# skipped rather than written to the real home. VSTACK_GHOSTTY_APP (default
+# /Applications/Ghostty.app) is where Ghostty is looked for.
 # The omp CLI always manages the real
 # ~/.omp, so with VSTACK_OMP_DIR pointing elsewhere the plugin step runs only
 # against an explicit VSTACK_OMP_BIN (tests pass a stub) and is skipped otherwise.
@@ -113,9 +114,20 @@ install_tools() {
 		say "Homebrew not found: install it from https://brew.sh, then re-run"
 		return
 	fi
-	say "brew bundle (missing tools are installed, outdated ones upgraded)"
 	if ! command -v mise >/dev/null; then run brew install mise; fi
 	run mise install
+	# Ghostty is the terminal this setup expects: the control center is pinned
+	# as its first tab and omp-tab opens project tabs in it. Both come before
+	# the long brew bundle, so a failing package there cannot hold them back.
+	if [[ -d ${VSTACK_GHOSTTY_APP:-/Applications/Ghostty.app} ]]; then
+		say "Ghostty present"
+	else
+		say "install Ghostty"
+		run brew install --cask ghostty
+	fi
+	say "control center (occ)"
+	run "$repo/bin/control-center" || say "note: control center not installed; fix the error above, then run bin/control-center"
+	say "brew bundle (missing tools are installed, outdated ones upgraded)"
 	run mise exec -- brew bundle --file="$repo/omp/tools/Brewfile"
 }
 if ((tools)); then install_tools; else say "tools skipped (--no-tools)"; fi
