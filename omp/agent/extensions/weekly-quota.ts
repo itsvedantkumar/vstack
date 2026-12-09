@@ -1,6 +1,6 @@
 // Shows the account-wide Claude weekly quota in the status line, the same
-// number in every omp session: "weekly 26% · resets Fri 7:30 PM", as on
-// claude.ai.
+// number in every omp session: "weekly 26% · Fri 7:30 PM" (the reset time,
+// as on claude.ai).
 //
 // The built-in `usage` segment picks whichever 7-day window its reports list
 // first (shared or Fable-only) from each session's own cache, so tabs disagree.
@@ -51,7 +51,7 @@ function format(snap: Snapshot): string {
 		hour: "numeric",
 		minute: "2-digit",
 	});
-	return `weekly ${percent}% · resets ${when}`;
+	return `weekly ${percent}% · ${when}`;
 }
 
 async function omp(args: string[]): Promise<string | undefined> {

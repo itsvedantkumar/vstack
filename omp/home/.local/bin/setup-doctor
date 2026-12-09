@@ -48,6 +48,20 @@ fi
 if [[ -x $HOME/.local/bin/occ && -f $HOME/.omp/agent/extensions/control-center.ts ]]; then ok "control center installed"
 else warn "control center not installed (run bin/control-center in the vstack checkout)"; fi
 
+# The weekly quota reaches the bar only through the `status` segment, which the
+# weekly-quota extension fills. omp honours segment lists for the custom preset
+# only and cuts left segments from the end when a tab is narrow, so `status`
+# has to come before `model` with only `pi` and `vim` ahead of it.
+quota_left=$(omp config get statusLine.leftSegments --json 2>/dev/null)
+quota_preset=$(omp config get statusLine.preset --json 2>/dev/null)
+if [[ -f $HOME/.omp/agent/extensions/weekly-quota.ts ]] &&
+	jq -e '.value == "custom"' <<<"$quota_preset" >/dev/null 2>&1 &&
+	jq -e '.value | index("status") as $s | index("model") as $m | $s != null and $m != null and $s < $m and (.[:$s] - ["pi", "vim"] == [])' <<<"$quota_left" >/dev/null 2>&1; then
+	ok "weekly quota pinned in the status bar"
+else
+	fail "weekly quota not pinned in the status bar (needs weekly-quota.ts, statusLine.preset custom, and status before model, behind only pi and vim, in statusLine.leftSegments)"
+fi
+
 for job in com.itsvedantkumar.vstack-sync com.itsvedantkumar.setup-upgrade; do
 	if launchctl list "$job" >/dev/null 2>&1; then ok "launchd $job"; else fail "launchd job $job not loaded"; fi
 done

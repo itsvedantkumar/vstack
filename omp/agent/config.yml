@@ -518,6 +518,7 @@ statusLine:
   leftSegments:
     - pi
     - vim
+    - status
     - model
     - mode
     - collab
@@ -526,7 +527,6 @@ statusLine:
     - git
     - pr
     - context_pct
-    - status
   showHookStatus: false
 skills:
   manualSkills:
