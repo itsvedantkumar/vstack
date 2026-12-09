@@ -31,6 +31,8 @@ awk -F'\t' -v leaves="$1" -v cats="$2" '
 		name = $0; sub(/^[a-z]+ "/, "", name); sub(/".*/, "", name)
 		base = name; sub(/.*\//, "", base)
 		if (kind == "brew" && !(name in keep) && !(name in cat) && !(base in cat)) { desc = ""; next }
+		# cmd/go and cmd/gofmt are the Go toolchain itself (mise installs it), not packages.
+		if (kind == "go" && name ~ /^cmd\//) { desc = ""; next }
 		c = (name in cat) ? cat[name] : (base in cat) ? cat[base] : "Uncategorized"
 		if (c == "Uncategorized") print "uncategorized: " kind " " name > "/dev/stderr"
 		if (!(c in seen)) { seen[c] = 1; order[++n] = c }

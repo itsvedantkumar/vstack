@@ -100,7 +100,11 @@ fi
 # cargo, go) and the global mise config (runtimes and CLIs).
 mkdir -p "$out/tools"
 brew leaves --installed-on-request >"$tmp/leaves"
-brew bundle dump --file=- | "$repo/bin/brewfile" "$tmp/leaves" "$repo/tools/categories.tsv" >"$out/tools/Brewfile"
+# Under mise's environment so GOBIN and the toolchains match an interactive
+# shell (launchd has neither); otherwise go and cargo installs are missed.
+with_mise=()
+if command -v mise >/dev/null; then with_mise=(mise exec --); fi
+${with_mise[@]+"${with_mise[@]}"} brew bundle dump --file=- | "$repo/bin/brewfile" "$tmp/leaves" "$repo/tools/categories.tsv" >"$out/tools/Brewfile"
 mise_config=${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml
 if [[ -f $mise_config ]]; then cp "$mise_config" "$out/tools/mise.toml"; fi
 # MCP servers as a template: every header, env and auth value becomes a
