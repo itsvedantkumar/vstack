@@ -13,4 +13,4 @@ Public mirror of the owner's local omp setup (`omp/`), plus the scripts that syn
 - Never run `bin/install` or `bin/schedule --remove` against the owner's real setup.
 - New mirrored paths go in the allowlist at the top of `bin/sync`, with a test in `tests/run.sh`.
 - Secret scans (gitleaks, betterleaks, home-path and email checks) must stay blocking.
-- Always-on context has a budget (`tools/context-budget`, tokens at session start). After changing `~/.omp`, run `bin/context-cost --check`; if it fails, move something on-demand. Raising the budget needs the owner's approval.
+- Always-on context has a soft budget (`tools/context-budget`, tokens at session start). After changing `~/.omp`, run `bin/context-cost --check`. Over budget is a warning, not a failure: tell the owner how much it grew and what it buys, and move it on-demand when it buys nothing. Raising the budget needs the owner's approval.

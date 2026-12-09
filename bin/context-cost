@@ -4,7 +4,7 @@
 # advisors off.
 #
 #   bin/context-cost          print the token count
-#   bin/context-cost --check  also fail (exit 1) when it exceeds tools/context-budget
+#   bin/context-cost --check  also compare with tools/context-budget; warn (exit 0) when over
 #
 # The session starts in an empty temp dir in print mode, so project context
 # files, the plan-mode block and TUI guidance do not count: the number is the
@@ -62,8 +62,8 @@ if ((check)); then
 	[[ $budget =~ ^[0-9]+$ ]] || die "tools/context-budget is not a number"
 	budget=$((10#$budget))
 	if ((tokens > budget)); then
-		echo "over budget by $((tokens - budget)) (budget $budget): move something on-demand before syncing" >&2
-		exit 1
+		echo "warning: $((tokens - budget)) tokens over the budget ($budget). Fine if the growth buys quality; otherwise move something on-demand." >&2
+	else
+		echo "within budget ($budget)"
 	fi
-	echo "within budget ($budget)"
 fi

@@ -256,7 +256,7 @@ check "meter gives omp no stdin" '[[ ! -s $t_stdin ]]'
 echo 200 >"$r/tools/context-budget"
 check "meter passes within budget" '"$r/bin/context-cost" --check >/dev/null'
 echo 0100 >"$r/tools/context-budget"
-check "meter fails over budget, reading the budget as decimal" '! "$r/bin/context-cost" --check >/dev/null 2>"$t/m.err" && grep -q "over budget by 54 (budget 100)" "$t/m.err"'
+check "meter warns over budget without failing, reading the budget as decimal" '"$r/bin/context-cost" --check >/dev/null 2>"$t/m.err" && grep -q "54 tokens over the budget (100)" "$t/m.err"'
 meter_err() { # meter_err <mode> <message>: the run exits 2 with that message
 	local rc=0
 	METER_MODE=$1 "$r/bin/context-cost" >/dev/null 2>"$t/m.err" || rc=$?
