@@ -4,20 +4,26 @@
 #   bin/install --dry-run     print every action, change nothing
 #   bin/install               install
 #   bin/install --no-plugins  skip marketplace/npm plugin installs
+#   bin/install --no-tools    skip mise and brew bundle
+#   bin/install --no-home     skip dotfiles and ~/.local/bin scripts
 #
 # Files: an identical file is left alone; a different existing file is first
 # backed up to <file>.vstack-bak-<timestamp>, then replaced. Nothing is deleted.
 # __HOME__ in mirrored files is rendered to this machine's $HOME.
 #
-# VSTACK_OMP_DIR (default ~/.omp) and VSTACK_PROJECTS_DIR (default ~/Projects)
-# override the targets; tests use them. The omp CLI always manages the real
+# VSTACK_OMP_DIR (default ~/.omp), VSTACK_PROJECTS_DIR (default ~/Projects) and
+# VSTACK_HOME_DIR (default $HOME, for dotfiles) override the targets; tests use
+# them. With VSTACK_OMP_DIR set elsewhere and no VSTACK_HOME_DIR, dotfiles are
+# skipped rather than written to the real home.
+# The omp CLI always manages the real
 # ~/.omp, so with VSTACK_OMP_DIR pointing elsewhere the plugin step runs only
 # against an explicit VSTACK_OMP_BIN (tests pass a stub) and is skipped otherwise.
 set -euo pipefail
 
-usage() { echo "usage: bin/install [--dry-run] [--no-tools] [--no-plugins]"; }
+usage() { echo "usage: bin/install [--dry-run] [--no-home] [--no-tools] [--no-plugins]"; }
 
 dry=0
+home=1
 tools=1
 plugins=1
 for arg in "$@"; do
@@ -25,6 +31,7 @@ for arg in "$@"; do
 	--dry-run) dry=1 ;;
 	--no-plugins) plugins=0 ;;
 	--no-tools) tools=0 ;;
+	--no-home) home=0 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
@@ -76,6 +83,18 @@ command -v perl >/dev/null || { say "missing perl"; exit 1; }
 
 install_tree "$repo/omp/agent" "$omp/agent"
 install_tree "$repo/omp/projects/misc" "$projects/misc"
+
+# Dotfiles and scripts. Personal settings are not mirrored: ~/.zshrc sources
+# ~/.zshrc.local and ~/.gitconfig includes ~/.gitconfig.local.
+if ((!home)); then
+	say "dotfiles skipped (--no-home)"
+elif [[ $omp != "$HOME/.omp" && -z ${VSTACK_HOME_DIR:-} ]]; then
+	say "dotfiles skipped: VSTACK_OMP_DIR is not ~/.omp and VSTACK_HOME_DIR is unset"
+elif [[ -d $repo/omp/home ]]; then
+	home_dir=${VSTACK_HOME_DIR:-$HOME}
+	install_tree "$repo/omp/home" "$home_dir"
+	[[ -f $home_dir/.gitconfig.local ]] || say "note: put your [user] name and email in ~/.gitconfig.local"
+fi
 
 # Tools: the mise config (runtimes such as go, rust, bun) first, then the
 # Brewfile. brew bundle installs what is missing and upgrades what is outdated;

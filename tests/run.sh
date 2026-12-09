@@ -42,9 +42,25 @@ cat >"$t/bin/mise" <<EOF
 if [[ \$1 == exec ]]; then shift 2; GOBIN=/mise/go/bin exec "\$@"; fi
 echo "mise \$*" >>"$t/tool-calls"
 EOF
-chmod +x "$t/bin/brew" "$t/bin/mise"
+cat >"$t/bin/osascript" <<EOF
+#!/usr/bin/env bash
+echo "osascript \$*" >>"$t/notify-calls"
+EOF
+chmod +x "$t/bin/brew" "$t/bin/mise" "$t/bin/osascript"
 export PATH=$t/bin:$PATH
 printf '[tools]\ngo = "latest"\n' >"$HOME/.config/mise/config.toml"
+
+# --- fixture dotfiles and ~/.local/bin ----------------------------------------
+mkdir -p "$HOME/.local/bin" "$HOME/.config/git"
+printf 'export PATH="%s/.local/bin:$PATH"\n[ -f ~/.zshrc.local ] && source ~/.zshrc.local\n' "$HOME" >"$HOME/.zshrc"
+printf '[include]\n\tpath = ~/.gitconfig.local\n' >"$HOME/.gitconfig"
+echo '*.log' >"$HOME/.config/git/ignore"
+echo 'export PROJECT_ID=private-project' >"$HOME/.zshrc.local"
+printf '[user]\n\temail = me@private.dev\n' >"$HOME/.gitconfig.local"
+printf '#!/usr/bin/env bash\necho wt\n' >"$HOME/.local/bin/wt"
+chmod +x "$HOME/.local/bin/wt"
+printf '\xcf\xfa\xed\xfe binary' >"$HOME/.local/bin/tool"
+ln -s "$HOME/.local/bin/wt" "$HOME/.local/bin/link"
 
 # --- fixture ~/.omp ---------------------------------------------------------
 o=$HOME/.omp
@@ -108,6 +124,10 @@ m=$r/omp/agent
 check "home path redacted to __HOME__" 'grep -q "rm -rf __HOME__\*" "$m/config.yml" && ! grep -rq "$HOME" "$r/omp"'
 check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "$r/omp" && grep -q "^name: security-gate" "$m/managed-skills/security-gate/SKILL.md"'
 check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
+h=$r/omp/home
+check "dotfiles mirrored with home path redacted" 'grep -q "__HOME__/.local/bin" "$h/.zshrc" && [[ -f $h/.gitconfig && -f $h/.config/git/ignore ]]'
+check "personal .local files never mirrored" '[[ ! -e $h/.zshrc.local && ! -e $h/.gitconfig.local ]] && ! grep -rq "private" "$r/omp"'
+check "only scripts mirrored from ~/.local/bin, executable" '[[ -x $h/.local/bin/wt && ! -e $h/.local/bin/tool && ! -e $h/.local/bin/link ]]'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
 bf=$r/omp/tools/Brewfile
@@ -160,6 +180,9 @@ check "install renders __HOME__" 'grep -q "rm -rf $HOME\*" "$n/config.yml"'
 check "install places skills and misc layout" '[[ -f $n/managed-skills/new-skill/SKILL.md && -f $VSTACK_PROJECTS_DIR/misc/scratch/.omp/AGENTS.md ]]'
 check "install keeps executable bit" '[[ -x $n/skills/cloudflare-security-audit/run.sh && ! -x $n/extensions/e.ts ]]'
 check "tools skipped for a non-default target" 'grep -q "tools skipped" "$t/i1.log" && ! grep -qs "brew bundle" "$t/tool-calls"'
+check "dotfiles skipped for a non-default target without VSTACK_HOME_DIR" 'grep -q "dotfiles skipped" "$t/i1.log" && [[ ! -e $t/newhome ]]'
+VSTACK_HOME_DIR=$t/newhome "$r/bin/install" --no-plugins --no-tools >"$t/i1c.log"
+check "install places dotfiles and scripts, rendering __HOME__" 'grep -q "$HOME/.local/bin" "$t/newhome/.zshrc" && [[ -x $t/newhome/.local/bin/wt ]] && grep -q "gitconfig.local" "$t/i1c.log"'
 VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1b.log"
 check "install runs mise, then brew bundle on the mirrored Brewfile" 'grep -q "^mise install" "$t/tool-calls" && grep -q "^brew bundle --file=$r/omp/tools/Brewfile" "$t/tool-calls"'
 "$r/bin/install" --no-plugins >"$t/i2.log"
@@ -187,6 +210,16 @@ check "adds only missing marketplaces" '[[ $calls == *"marketplace add trailofbi
 check "installs missing plugin as name@marketplace" '[[ $calls == *"plugin install --scope user security-audit@cdmx"* ]]'
 check "skips installed plugin, reports drift" '[[ $calls != *"fp-check@tob"* ]] && grep -q "fp-check@tob is 1.0.4" "$t/i4.log"'
 check "installs npm plugin pinned" '[[ $calls == *"plugin install omp-model-profile@0.2.4"* ]]'
+
+# A failing unattended run notifies; a manual one does not.
+unset VSTACK_OMP_DIR VSTACK_PROJECTS_DIR
+rm -f "$r/.git/vstack-last-sync"
+echo 'echo ops@private.dev' >>"$HOME/.local/bin/wt"
+if "$r/bin/sync" --scheduled >"$t/sync8.log" 2>&1; then fail "scheduled sync with an email fails"; fi
+check "failed scheduled sync posts a notification" 'grep -q "Sync failed" "$t/notify-calls"'
+rm -f "$t/notify-calls"
+if "$r/bin/sync" >"$t/sync9.log" 2>&1; then fail "manual sync with an email fails"; fi
+check "manual sync failure does not notify" '[[ ! -e $t/notify-calls ]]'
 
 if ((fails)); then
 	echo "$fails failed"

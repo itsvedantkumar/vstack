@@ -52,6 +52,16 @@ die() {
 	log "error: $*" >&2
 	exit 1
 }
+# A failed scheduled run happens unattended, so it posts a macOS notification.
+cleanup=()
+on_exit() {
+	local status=$?
+	if ((${#cleanup[@]})); then rm -rf "${cleanup[@]}"; fi
+	if ((status && scheduled)); then
+		osascript -e 'display notification "Sync failed, see ~/Library/Logs/vstack-sync.log" with title "vstack"' >/dev/null 2>&1 || true
+	fi
+}
+trap on_exit EXIT
 
 for tool in git jq rsync perl gitleaks betterleaks brew; do
 	command -v "$tool" >/dev/null || die "missing required tool: $tool"
@@ -76,7 +86,7 @@ fi
 lock=${TMPDIR:-/tmp}/vstack-sync.lock
 mkdir "$lock" 2>/dev/null || die "another sync is running ($lock)"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp" "$lock"' EXIT
+cleanup=("$tmp" "$lock")
 out=$tmp/omp
 
 # --- copy -------------------------------------------------------------------
@@ -96,6 +106,21 @@ if [[ -d $projects/misc ]]; then
 	rsync -am --include '/README.md' --include '/*/' --include '/*/.omp/' --include '/*/.omp/AGENTS.md' --exclude '*' \
 		"$projects/misc/" "$out/projects/misc/"
 fi
+# Dotfiles and my own scripts in ~/.local/bin: scripts only, since binaries
+# come from Homebrew or mise and symlinks from installers. Personal identity
+# and machine settings live in ~/.zshrc.local and ~/.gitconfig.local, which
+# are never read.
+home_files=(.zshrc .zshenv .zprofile .gitconfig .gitignore_global .config/git/ignore .config/starship.toml)
+for f in "${home_files[@]}"; do
+	[[ -f $HOME/$f ]] || continue
+	mkdir -p "$out/home/$(dirname "$f")"
+	cp -p "$HOME/$f" "$out/home/$f"
+done
+for f in "$HOME"/.local/bin/*; do
+	[[ -f $f && ! -L $f && $(head -c2 "$f") == '#!' ]] || continue
+	mkdir -p "$out/home/.local/bin"
+	cp -p "$f" "$out/home/.local/bin/"
+done
 # Installed tools: a Brewfile grouped by tools/categories.tsv (Homebrew, npm,
 # cargo, go) and the global mise config (runtimes and CLIs).
 mkdir -p "$out/tools"
