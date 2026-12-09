@@ -59,9 +59,9 @@ bin/install
 
 ## Context budget
 
-Everything a session loads before the first prompt (instructions, tool lists, skill catalog) is paid again on every request, so it has a budget.
+Everything a session loads before the first prompt (instructions, tool lists, skill catalog) is paid again on every request, so it is watched against a budget. Spend that buys quality is fine; the budget only flags growth so someone decides whether it is worth it.
 
-- `bin/context-cost` prints the input tokens of a fresh session's first request (one small model call). `bin/context-cost --check` fails when that exceeds `tools/context-budget`.
+- `bin/context-cost` prints the input tokens of a fresh session's first request (one small model call). `bin/context-cost --check` also warns when that exceeds `tools/context-budget`; it never fails on size.
 - It stays small by loading on demand: MCP servers that are not needed everywhere are off until mounted, the audit skills sit behind `security-gate` (`skills.manualSkills`), and procedures live in skills rather than in `AGENTS.md`.
 
 ## License
