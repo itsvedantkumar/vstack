@@ -17,8 +17,8 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `agent/mcp.json` | MCP servers (GitHub, Vercel, Cloudflare API and docs, Context7), credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
-| `tools/Brewfile` | Every tool installed on my machine (Homebrew formulae and casks, global npm, cargo and go installs), grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
-| `tools/mise.toml` | Global runtimes and CLIs managed by mise (go, rust, bun, deno, bat, fd, ...) |
+| `tools/Brewfile` | Every Homebrew formula and cask, and the cargo and go installs on my machine, grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
+| `tools/mise.toml` | Runtimes and CLIs managed by mise, grouped the same way: node, go, rust, bun, gh, ripgrep, ... and every global npm CLI (`npm:` backend, so they survive Node upgrades) |
 | `home/` | Dotfiles (zsh, git, starship) and my scripts in `~/.local/bin`: `wt`, `deploy`, `new-branch`, `decision`, `token-cost`, `codex-*`, `setup-upgrade`, `setup-doctor`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow

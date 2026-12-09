@@ -131,7 +131,9 @@ with_mise=()
 if command -v mise >/dev/null; then with_mise=(mise exec --); fi
 ${with_mise[@]+"${with_mise[@]}"} brew bundle dump --file=- | "$repo/bin/brewfile" "$tmp/leaves" "$repo/tools/categories.tsv" >"$out/tools/Brewfile"
 mise_config=${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml
-if [[ -f $mise_config ]]; then cp "$mise_config" "$out/tools/mise.toml"; fi
+if [[ -f $mise_config ]]; then
+	"$repo/bin/mise-toml" "$repo/tools/categories.tsv" <"$mise_config" >"$out/tools/mise.toml"
+fi
 # MCP servers as a template: every header, env and auth value becomes a
 # ${SERVER_KEY} placeholder unless it already is exactly one ${VAR}. Command
 # values ("!...") are replaced too: they can embed literals.

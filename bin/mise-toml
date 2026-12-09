@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Group the [tools] table of a mise config by category.
+#
+#   bin/mise-toml <categories.tsv> <config.toml
+#
+# Tools are looked up without their backend prefix ("npm:typescript" ->
+# "typescript"), then by the last path part. Other tables and lines outside
+# [tools] are kept as they are; comments inside [tools] are regenerated.
+# Unmapped tools go under "Uncategorized" and are listed on stderr. A [tools]
+# entry that is not a one-line `key = value` aborts, so nothing is lost.
+set -euo pipefail
+
+[[ $# -eq 1 ]] || {
+	echo "usage: bin/mise-toml <categories.tsv> <config.toml" >&2
+	exit 2
+}
+
+awk -v cats="$1" '
+	BEGIN {
+		while ((getline line < cats) > 0) {
+			if (line ~ /^#/ || line == "") continue
+			split(line, f, "\t"); cat[f[1]] = f[2]
+		}
+	}
+	/^\[/ { section = $0 }
+	section != "[tools]" { if (done) rest = rest $0 "\n"; else head = head $0 "\n"; next }
+	/^\[tools\]$/ { done = 1; next }
+	/^[ \t]*(#.*)?$/ { next }
+	{
+		if ($0 !~ /^("[^"]+"|[A-Za-z0-9_.-]+)[ \t]*=/) { print "mise-toml: cannot parse: " $0 > "/dev/stderr"; bad = 1; exit 1 }
+		key = $0; sub(/[ \t]*=.*/, "", key); gsub(/"/, "", key)
+		name = key; sub(/^[a-z]+:/, "", name)
+		base = name; sub(/.*\//, "", base)
+		c = (name in cat) ? cat[name] : (base in cat) ? cat[base] : "Uncategorized"
+		if (c == "Uncategorized") print "uncategorized: mise " key > "/dev/stderr"
+		if (!(c in seen)) { seen[c] = 1; order[++n] = c }
+		body[c] = body[c] $0 "\n"
+	}
+	END {
+		if (bad) exit 1
+		printf "%s[tools]\n", head
+		for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++)
+			if ((order[j] < order[i] && order[j] != "Uncategorized") || order[i] == "Uncategorized") {
+				t = order[i]; order[i] = order[j]; order[j] = t
+			}
+		for (i = 1; i <= n; i++) printf "%s# ==== %s ====\n%s", (i > 1 ? "\n" : ""), order[i], body[order[i]]
+		if (rest != "") printf "\n%s", rest
+	}
+'

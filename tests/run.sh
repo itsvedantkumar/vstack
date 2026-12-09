@@ -48,7 +48,7 @@ echo "osascript \$*" >>"$t/notify-calls"
 EOF
 chmod +x "$t/bin/brew" "$t/bin/mise" "$t/bin/osascript"
 export PATH=$t/bin:$PATH
-printf '[tools]\ngo = "latest"\n' >"$HOME/.config/mise/config.toml"
+printf '[tools]\ngo = "latest"\n"npm:@openai/codex" = "latest"\nmystery = "1"\n\n[settings]\ngo_set_gobin = false\n' >"$HOME/.config/mise/config.toml"
 
 # --- fixture dotfiles and ~/.local/bin ----------------------------------------
 mkdir -p "$HOME/.local/bin" "$HOME/.config/git"
@@ -134,7 +134,8 @@ bf=$r/omp/tools/Brewfile
 check "Brewfile groups tools by category with descriptions" 'awk "/# ==== Security ====/{s=1} s&&/brew \"gitleaks\"/{f=1} END{exit !f}" "$bf" && grep -B1 "brew \"gitleaks\"" "$bf" | grep -q "Audit git repos" && grep -q "^tap \"acme/tap\"" "$bf"'
 check "Brewfile drops dependency libraries, keeps mapped tools" '! grep -q libfoo "$bf" && awk "/# ==== Code quality ====/{s=1} s&&/shellcheck/{f=1} END{exit !f}" "$bf"'
 check "unmapped tools go to Uncategorized" 'awk "/# ==== Uncategorized ====/{s=1} s&&/mystery-pkg/{f=1} END{exit !f}" "$bf"'
-check "mise config mirrored" 'grep -q "go = \"latest\"" "$r/omp/tools/mise.toml"'
+mt=$r/omp/tools/mise.toml
+check "mise config grouped by category, other tables kept" 'awk "/# ==== Languages and build ====/{s=1} s&&/^go = /{f=1} END{exit !f}" "$mt" && awk "/# ==== AI agents ====/{s=1} s&&/npm:@openai\/codex/{f=1} END{exit !f}" "$mt" && awk "/# ==== Uncategorized ====/{s=1} s&&/^mystery/{f=1} END{exit !f}" "$mt" && grep -q "^go_set_gobin = false" "$mt"'
 check "go installs found via mise env, toolchain entries dropped" 'awk "/# ==== Security ====/{s=1} s&&/govulncheck/{f=1} END{exit !f}" "$bf" && ! grep -q "cmd/go\"" "$bf"'
 check "literal env becomes placeholder" '[[ $(jq -r .mcpServers.acme.env.ACME_KEY "$m/mcp.json") == "\${ACME_ACME_KEY}" ]]'
 check "exact \${VAR} kept, commands templated" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" && $(jq -r .mcpServers.github.headers.Authorization "$m/mcp.json") == "\${GITHUB_AUTHORIZATION}" ]] && ! grep -rq literal-abc123 "$r/omp"'
