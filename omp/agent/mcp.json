@@ -6,22 +6,21 @@
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {
         "Authorization": "${GITHUB_AUTHORIZATION}"
-      }
+      },
+      "enabled": false
     },
     "vercel": {
       "type": "http",
       "url": "https://mcp.vercel.com",
       "oauth": {
         "scope": "openid offline_access"
-      }
+      },
+      "enabled": false
     },
     "cloudflare-api": {
       "type": "http",
-      "url": "https://mcp.cloudflare.com/mcp"
-    },
-    "cloudflare-docs": {
-      "type": "http",
-      "url": "https://docs.mcp.cloudflare.com/mcp"
+      "url": "https://mcp.cloudflare.com/mcp",
+      "enabled": false
     },
     "context7": {
       "type": "http",
