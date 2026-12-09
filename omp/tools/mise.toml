@@ -32,6 +32,7 @@ uv = "latest"
 node = "lts"
 "npm:serve" = "latest"
 "npm:tsx" = "latest"
+"npm:corepack" = "latest"
 
 # ==== Security ====
 chisel = "latest"
