@@ -31,7 +31,7 @@ export default function projectRoot(pi: ExtensionAPI) {
 		const attempt = async (retriesLeft: number) => {
 			const modes = ctx.sessionModes;
 			if (!modes) return;
-			if (modes.getState().plan === "active") {
+			if (modes.getState().plan.status === "active") {
 				const result = await modes.set({ mode: "plan", action: "exit" });
 				if (result.ok || result.code !== "busy") return;
 			}

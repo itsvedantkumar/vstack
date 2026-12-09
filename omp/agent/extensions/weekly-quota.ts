@@ -100,9 +100,11 @@ export default function weeklyQuota(pi: ExtensionAPI) {
 		const tick = async () => {
 			let snap = await readShared();
 			if ((!snap || Date.now() - snap.fetchedAt > MAX_AGE_MS) && (await claim())) {
-				try {
-					snap = (await fetchFresh()) ?? snap;
-				} finally {
+				// Release the claim only on success: a failed fetch (offline, 429)
+				// keeps it, so no tab retries until it expires after MAX_AGE_MS.
+				const fresh = await fetchFresh().catch(() => undefined);
+				if (fresh) {
+					snap = fresh;
 					await fs.rm(CLAIM, { recursive: true, force: true });
 				}
 			}
