@@ -34,6 +34,8 @@ brew "minikube"
 brew "redis"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
+npm "vercel"
+npm "wrangler"
 
 # ==== Code quality ====
 # Static analysis and lint tool, for (ba)sh scripts
@@ -60,6 +62,13 @@ brew "typos-cli"
 brew "yaml-language-server"
 # Pluggable Terraform linter
 cask "terraform-linters/tap/tflint", trusted: true
+npm "@ast-grep/cli"
+npm "@biomejs/biome"
+npm "csslint"
+npm "eslint"
+npm "npm-check-updates"
+npm "prettier"
+npm "typescript"
 
 # ==== Data and media ====
 # Embeddable SQL OLAP Database Management System
@@ -88,6 +97,9 @@ brew "mise"
 brew "ninja"
 # Execute binaries from Python packages in isolated environments
 brew "pipx"
+npm "corepack"
+npm "serve"
+npm "tsx"
 
 # ==== Libraries ====
 # C/C++ and Java libraries for Unicode and globalization
@@ -116,6 +128,7 @@ brew "trivy"
 brew "trufflehog"
 # Find security issues in GitHub Actions setups
 brew "zizmor"
+cargo "cargo-deny"
 
 # ==== Shell and terminal ====
 # GNU File, Shell, and Text utilities
@@ -126,7 +139,8 @@ brew "tmux"
 # ==== Testing and performance ====
 # Command-line benchmarking tool
 brew "hyperfine"
+cargo "cargo-llvm-cov"
+npm "@playwright/cli"
 
 # ==== Uncategorized ====
-npm "@nipurn/xprompt-new"
-npm "socket"
+npm "polymath-society"
