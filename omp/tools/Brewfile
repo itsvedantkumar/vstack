@@ -145,6 +145,3 @@ brew "tmux"
 brew "hyperfine"
 cargo "cargo-llvm-cov"
 npm "@playwright/cli"
-
-# ==== Uncategorized ====
-npm "polymath-society"
