@@ -53,7 +53,7 @@ die() {
 	exit 1
 }
 
-for tool in git jq rsync perl gitleaks betterleaks; do
+for tool in git jq rsync perl gitleaks betterleaks brew; do
 	command -v "$tool" >/dev/null || die "missing required tool: $tool"
 done
 
@@ -96,6 +96,13 @@ if [[ -d $projects/misc ]]; then
 	rsync -am --include '/README.md' --include '/*/' --include '/*/.omp/' --include '/*/.omp/AGENTS.md' --exclude '*' \
 		"$projects/misc/" "$out/projects/misc/"
 fi
+# Installed tools: a Brewfile grouped by tools/categories.tsv (Homebrew, npm,
+# cargo, go) and the global mise config (runtimes and CLIs).
+mkdir -p "$out/tools"
+brew leaves --installed-on-request >"$tmp/leaves"
+brew bundle dump --file=- | "$repo/bin/brewfile" "$tmp/leaves" "$repo/tools/categories.tsv" >"$out/tools/Brewfile"
+mise_config=${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml
+if [[ -f $mise_config ]]; then cp "$mise_config" "$out/tools/mise.toml"; fi
 # MCP servers as a template: every header, env and auth value becomes a
 # ${SERVER_KEY} placeholder unless it already is exactly one ${VAR}. Command
 # values ("!...") are replaced too: they can embed literals.

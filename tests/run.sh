@@ -23,6 +23,25 @@ git config --global user.name test
 git config --global user.email test@example.com
 git config --global init.defaultBranch main
 
+# Stub brew and mise: they report a fixed inventory and record every other call.
+mkdir -p "$t/bin" "$HOME/.config/mise"
+cat >"$t/bin/brew" <<EOF
+#!/usr/bin/env bash
+case "\$1 \$2" in
+"leaves --installed-on-request") printf 'gitleaks\n' ;;
+"bundle dump") printf '%s\n' 'tap "acme/tap"' '# Audit git repos for secrets' 'brew "gitleaks"' '# A library' 'brew "libfoo"' 'brew "shellcheck"' 'cask "zed"' 'npm "mystery-pkg"' ;;
+*) echo "brew \$*" >>"$t/tool-calls" ;;
+esac
+EOF
+cat >"$t/bin/mise" <<EOF
+#!/usr/bin/env bash
+if [[ \$1 == exec ]]; then shift 2; exec "\$@"; fi
+echo "mise \$*" >>"$t/tool-calls"
+EOF
+chmod +x "$t/bin/brew" "$t/bin/mise"
+export PATH=$t/bin:$PATH
+printf '[tools]\ngo = "latest"\n' >"$HOME/.config/mise/config.toml"
+
 # --- fixture ~/.omp ---------------------------------------------------------
 o=$HOME/.omp
 a=$o/agent
@@ -70,7 +89,7 @@ echo '{"dependencies":{"omp-model-profile":"0.2.4"}}' >"$o/plugins/package.json"
 r=$t/repo
 git init -q --bare "$t/remote.git"
 git clone -q "$t/remote.git" "$r" 2>/dev/null
-cp -R "$src/bin" "$r/"
+cp -R "$src/bin" "$src/tools" "$r/"
 git -C "$r" add -A
 git -C "$r" commit -qm init
 git -C "$r" push -q origin main
@@ -87,6 +106,11 @@ check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "
 check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
+bf=$r/omp/tools/Brewfile
+check "Brewfile groups tools by category with descriptions" 'awk "/# ==== Security ====/{s=1} s&&/brew \"gitleaks\"/{f=1} END{exit !f}" "$bf" && grep -B1 "brew \"gitleaks\"" "$bf" | grep -q "Audit git repos" && grep -q "^tap \"acme/tap\"" "$bf"'
+check "Brewfile drops dependency libraries, keeps mapped tools" '! grep -q libfoo "$bf" && awk "/# ==== Code quality ====/{s=1} s&&/shellcheck/{f=1} END{exit !f}" "$bf"'
+check "unmapped tools go to Uncategorized" 'awk "/# ==== Uncategorized ====/{s=1} s&&/mystery-pkg/{f=1} END{exit !f}" "$bf"'
+check "mise config mirrored" 'grep -q "go = \"latest\"" "$r/omp/tools/mise.toml"'
 check "literal env becomes placeholder" '[[ $(jq -r .mcpServers.acme.env.ACME_KEY "$m/mcp.json") == "\${ACME_ACME_KEY}" ]]'
 check "exact \${VAR} kept, commands templated" '[[ $(jq -r .mcpServers.acme.env.REGION "$m/mcp.json") == "\${REGION}" && $(jq -r .mcpServers.github.headers.Authorization "$m/mcp.json") == "\${GITHUB_AUTHORIZATION}" ]] && ! grep -rq literal-abc123 "$r/omp"'
 check "auth and oauth secrets dropped" '[[ $(jq -c .mcpServers.acme.auth "$m/mcp.json") == null && $(jq -c .mcpServers.vercel.oauth "$m/mcp.json") == "{\"scope\":\"openid\"}" ]]'
@@ -130,6 +154,9 @@ check "install dry run writes nothing" '[[ ! -e $t/new ]] && grep -q "^create" "
 check "install renders __HOME__" 'grep -q "rm -rf $HOME\*" "$n/config.yml"'
 check "install places skills and misc layout" '[[ -f $n/managed-skills/new-skill/SKILL.md && -f $VSTACK_PROJECTS_DIR/misc/scratch/.omp/AGENTS.md ]]'
 check "install keeps executable bit" '[[ -x $n/skills/cloudflare-security-audit/run.sh && ! -x $n/extensions/e.ts ]]'
+check "tools skipped for a non-default target" 'grep -q "tools skipped" "$t/i1.log" && ! grep -qs "brew bundle" "$t/tool-calls"'
+VSTACK_ALLOW_TOOLS=1 "$r/bin/install" --no-plugins >"$t/i1b.log"
+check "install runs mise, then brew bundle on the mirrored Brewfile" 'grep -q "^mise install" "$t/tool-calls" && grep -q "^brew bundle --file=$r/omp/tools/Brewfile" "$t/tool-calls"'
 "$r/bin/install" --no-plugins >"$t/i2.log"
 check "second install is a no-op" '! grep -qE "^(create|update)" "$t/i2.log" && [[ -z $(find "$t/new" -name "*.vstack-bak-*") ]]'
 echo "my local edit" >"$n/AGENTS.md"

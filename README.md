@@ -17,6 +17,8 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup, set up as a soft
 | `agent/mcp.json` | MCP servers (GitHub, Vercel, Cloudflare API and docs, Context7), credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
+| `tools/Brewfile` | Every tool installed on my machine (Homebrew formulae and casks, global npm, cargo and go installs), grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
+| `tools/mise.toml` | Global runtimes and CLIs managed by mise (go, rust, bun, deno, bat, fd, ...) |
 
 ## Session flow
 
@@ -40,6 +42,7 @@ bin/install
 ```
 
 - Idempotent: identical files are skipped.
+- Tools: places the mise config, runs `mise install`, then `brew bundle` on the Brewfile, which installs anything missing and upgrades anything outdated. Skip with `--no-tools`.
 - A differing existing file is copied to `<file>.vstack-bak-<timestamp>` before it is replaced. Nothing is deleted.
 - Plugins install as `name@marketplace` only; version drift is reported, not forced.
 - Then sign in to MCP servers (`/mcp`) and provide the `${...}` placeholders in `mcp.json` from your environment, e.g. `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.
