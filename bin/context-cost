@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Measure the always-on context of the local omp setup: the input tokens of a
+# session's first request, before any work. One small model call per run, with
+# advisors off.
+#
+#   bin/context-cost          print the token count
+#   bin/context-cost --check  also fail (exit 1) when it exceeds tools/context-budget
+#
+# The session starts in an empty temp dir in print mode, so project context
+# files, the plan-mode block and TUI guidance do not count: the number is the
+# floor every session pays. VSTACK_OMP_BIN overrides the omp binary (tests pass
+# a stub); VSTACK_METER_MODEL overrides the model.
+set -euo pipefail
+
+usage() { echo "usage: bin/context-cost [--check]"; }
+
+check=0
+for arg in "$@"; do
+	case $arg in
+	--check) check=1 ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+done
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+omp_bin=${VSTACK_OMP_BIN:-omp}
+model=${VSTACK_METER_MODEL:-anthropic/claude-haiku-5-5}
+die() {
+	echo "error: $*" >&2
+	exit 2
+}
+for tool in jq "$omp_bin"; do
+	command -v "$tool" >/dev/null || die "missing required tool: $tool"
+done
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/cwd"
+# A one-turn run must not write to long-term memory or start the advisors.
+printf 'mnemopi:\n  autoRetain: false\nadvisor:\n  enabled: false\n' >"$tmp/overlay.yml"
+# OMP_MCP_REQUIRE_READY: an MCP server that fails to connect would silently
+# lower the count, so it fails the run instead.
+(cd "$tmp/cwd" && OMP_MCP_REQUIRE_READY=1 "$omp_bin" -p --model "$model" --no-title --session-dir "$tmp/session" \
+	--config "$tmp/overlay.yml" "Reply with exactly: OK" </dev/null >/dev/null 2>"$tmp/err") ||
+	die "omp run failed: $(<"$tmp/err")"
+
+# The first assistant message with usage is the whole prompt: system prompt,
+# tool definitions, context files and skill catalog. A failed attempt that omp
+# retried stays in the file with zero usage, so it is skipped. Subagent and
+# advisor transcripts live in a sibling folder, hence -maxdepth 1.
+session=$(find "$tmp/session" -maxdepth 1 -name '*.jsonl' -print -quit 2>/dev/null || true)
+[[ -n $session ]] || die "omp wrote no session file"
+tokens=$(jq -rn 'first(inputs | select(.type == "message" and .message.role == "assistant" and .message.usage != null)
+	| .message.usage | .input + .cacheRead + .cacheWrite | select(. > 0))' "$session")
+[[ $tokens =~ ^[0-9]+$ ]] || die "no usage found in the session file"
+
+echo "$tokens tokens at session start"
+if ((check)); then
+	[[ -f $repo/tools/context-budget ]] || die "tools/context-budget is missing"
+	budget=$(tr -d '[:space:]' <"$repo/tools/context-budget")
+	[[ $budget =~ ^[0-9]+$ ]] || die "tools/context-budget is not a number"
+	budget=$((10#$budget))
+	if ((tokens > budget)); then
+		echo "over budget by $((tokens - budget)) (budget $budget): move something on-demand before syncing" >&2
+		exit 1
+	fi
+	echo "within budget ($budget)"
+fi
