@@ -110,7 +110,8 @@ fi
 # come from Homebrew or mise and symlinks from installers. Personal identity
 # and machine settings live in ~/.zshrc.local and ~/.gitconfig.local, which
 # are never read.
-home_files=(.zshrc .zshenv .zprofile .gitconfig .gitignore_global .config/git/ignore .config/starship.toml)
+home_files=(.zshrc .zshenv .zprofile .gitconfig .gitignore_global .config/git/ignore .config/starship.toml
+	.tmux.conf .config/tmux/tmux.conf .config/ghostty/config "Library/Application Support/com.mitchellh.ghostty/config.ghostty")
 for f in "${home_files[@]}"; do
 	[[ -f $HOME/$f ]] || continue
 	mkdir -p "$out/home/$(dirname "$f")"
