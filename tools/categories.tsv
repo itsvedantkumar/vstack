@@ -1,0 +1,73 @@
+# How bin/sync groups the mirrored Brewfile. One package per line:
+# <name><TAB><category>. Name is the Brewfile entry or its last path part.
+# Packages not listed land in "Uncategorized" and bin/sync logs them.
+betterleaks	Security
+gitleaks	Security
+trufflehog	Security
+trivy	Security
+osv-scanner	Security
+semgrep	Security
+nuclei	Security
+nmap	Security
+testssl	Security
+zizmor	Security
+scorecard	Security
+govulncheck	Security
+cargo-deny	Security
+subfinder	Security
+shellcheck	Code quality
+actionlint	Code quality
+ast-grep	Code quality
+@ast-grep/cli	Code quality
+basedpyright	Code quality
+bash-language-server	Code quality
+yaml-language-server	Code quality
+ruff	Code quality
+shfmt	Code quality
+staticcheck	Code quality
+typos-cli	Code quality
+lychee	Code quality
+tflint	Code quality
+@biomejs/biome	Code quality
+eslint	Code quality
+prettier	Code quality
+typescript	Code quality
+csslint	Code quality
+npm-check-updates	Code quality
+cargo-llvm-cov	Testing and performance
+hyperfine	Testing and performance
+@playwright/cli	Testing and performance
+llvm	Languages and build
+cmake	Languages and build
+ninja	Languages and build
+mise	Languages and build
+pipx	Languages and build
+tsx	Languages and build
+corepack	Languages and build
+go	Languages and build
+gofmt	Languages and build
+serve	Languages and build
+awscli	Cloud and infra
+azure-cli	Cloud and infra
+gcloud-cli	Cloud and infra
+localstack	Cloud and infra
+minikube	Cloud and infra
+dive	Cloud and infra
+redis	Cloud and infra
+vercel	Cloud and infra
+wrangler	Cloud and infra
+terraform	Cloud and infra
+git-filter-repo	Git
+git-sizer	Git
+@openai/codex	AI agents
+duckdb	Data and media
+poppler	Data and media
+oxipng	Data and media
+pngquant	Data and media
+coreutils	Shell and terminal
+tmux	Shell and terminal
+chisel	Apple development
+obsidian	Apps
+raycast	Apps
+zed	Apps
+icu4c@78	Libraries

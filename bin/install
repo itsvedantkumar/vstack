@@ -15,14 +15,16 @@
 # against an explicit VSTACK_OMP_BIN (tests pass a stub) and is skipped otherwise.
 set -euo pipefail
 
-usage() { echo "usage: bin/install [--dry-run] [--no-plugins]"; }
+usage() { echo "usage: bin/install [--dry-run] [--no-tools] [--no-plugins]"; }
 
 dry=0
+tools=1
 plugins=1
 for arg in "$@"; do
 	case $arg in
 	--dry-run) dry=1 ;;
 	--no-plugins) plugins=0 ;;
+	--no-tools) tools=0 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
 	esac
@@ -74,6 +76,30 @@ command -v perl >/dev/null || { say "missing perl"; exit 1; }
 
 install_tree "$repo/omp/agent" "$omp/agent"
 install_tree "$repo/omp/projects/misc" "$projects/misc"
+
+# Tools: the mise config (runtimes such as go, rust, bun) first, then the
+# Brewfile. brew bundle installs what is missing and upgrades what is outdated;
+# its npm, cargo and go entries need the mise runtimes, so it runs under
+# `mise exec`. With VSTACK_OMP_DIR pointing away from ~/.omp the real brew and
+# mise would still change this machine, so they run only with VSTACK_ALLOW_TOOLS=1.
+install_tools() {
+	if [[ $omp != "$HOME/.omp" && -z ${VSTACK_ALLOW_TOOLS:-} ]]; then
+		say "tools skipped: VSTACK_OMP_DIR is not ~/.omp"
+		return
+	fi
+	if [[ -f $repo/omp/tools/mise.toml ]]; then
+		place "$repo/omp/tools/mise.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
+	fi
+	if ! command -v brew >/dev/null; then
+		say "Homebrew not found: install it from https://brew.sh, then re-run"
+		return
+	fi
+	say "brew bundle (missing tools are installed, outdated ones upgraded)"
+	if ! command -v mise >/dev/null; then run brew install mise; fi
+	run mise install
+	run mise exec -- brew bundle --file="$repo/omp/tools/Brewfile"
+}
+if ((tools)); then install_tools; else say "tools skipped (--no-tools)"; fi
 
 if ((!plugins)); then
 	say "plugins skipped (--no-plugins)"
