@@ -107,6 +107,7 @@ done
 echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
 echo "db" >"$a/agent.db"
 echo "private brief" >"$a/handoffs/brief.md"
+mkdir -p "$a/sounds" && echo "audio" >"$a/sounds/attention.m4a"
 echo "# misc" >"$HOME/Projects/misc/README.md"
 echo "# misc/scratch" >"$HOME/Projects/misc/scratch/.omp/AGENTS.md"
 echo "scratch output" >"$HOME/Projects/misc/scratch/work/notes.txt"
@@ -145,7 +146,7 @@ check "dry run writes nothing" '[[ ! -e $r/omp ]]'
 m=$r/omp/agent
 check "home path redacted to __HOME__" 'grep -q "rm -rf __HOME__\*" "$m/config.yml" && ! grep -rq "$HOME" "$r/omp"'
 check "skill provenance stripped" '! grep -rq "x-omp-provenance\|0000-session" "$r/omp" && grep -q "^name: security-gate" "$m/managed-skills/security-gate/SKILL.md"'
-check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && -f $m/managed-skills/new-skill/SKILL.md ]]'
+check "allowlist only" '[[ ! -e $m/sessions && ! -e $m/agent.db && ! -e $m/handoffs && ! -e $m/sounds && -f $m/managed-skills/new-skill/SKILL.md ]]'
 check "a redaction rule rewrites the mirror, not the source" 'grep -qx "Welcome to my setup\." "$m/AGENTS.md" && ! grep -rqi "moon base" "$r/omp" && grep -q "my Moon Base" "$a/AGENTS.md"'
 h=$r/omp/home
 check "dotfiles mirrored with home path redacted" 'grep -q "__HOME__/.local/bin" "$h/.zshrc" && [[ -f $h/.gitconfig && -f $h/.config/git/ignore ]]'
