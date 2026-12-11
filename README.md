@@ -12,7 +12,7 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup: guidelines, sett
 | `agent/RULES.md`, `agent/rules/` | Hard rules; these also reach subagents |
 | `agent/config.yml` | Model roles and fallbacks, guardrails, status line, plan-on-startup |
 | `agent/WATCHDOG.yml` | Advisor reviewers (live and final) |
-| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days), `attention-sound` (on macOS, says "wubba lubba dub dub" when an interactive session stops and needs you: turn over, a question, a plan or a tool approval waiting, a loop finished; `OMP_ATTENTION_SOUND=0` mutes it; your own clip at `~/.omp/agent/sounds/attention.*` replaces it, and that folder is not mirrored). `control-center.ts` is written by `occ install` with this machine's paths and is not mirrored. |
+| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days), `attention-sound` (plays a sound when a session needs you; see [Attention sound](#attention-sound)). `control-center.ts` is written by `occ install` with this machine's paths and is not mirrored. |
 | `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `grill-me`, `project-tab`, `omp-config-guardrails` |
 | `agent/mcp.json` | MCP servers: Context7 always on; GitHub, Vercel and Cloudflare API defined but off, mounted when a task needs one (`o2ctl mcp mount <name>`). Credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
@@ -50,6 +50,16 @@ bin/install
 - A differing existing file is copied to `<file>.vstack-bak-<timestamp>` before it is replaced. Nothing is deleted.
 - Plugins install as `name@marketplace` only; version drift is reported, not forced.
 - Then sign in to MCP servers (`/mcp`) and provide the `${...}` placeholders in `mcp.json` from your environment, e.g. `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.
+
+## Attention sound
+
+On macOS, every interactive omp session plays a sound when it stops and needs you: the turn is over (answer or error), a question form is on screen, a plan or a tool approval is waiting, or a `/loop` finished. It stays quiet mid-turn, after you press Esc, in subagents and in `omp -p` or scripted runs, and plays at most once per session every 10 seconds.
+
+- Default: "wubba lubba dub dub", spoken by macOS `say` on first use and kept at `~/.omp/agent/sounds/default-voice.m4a`.
+- Your own sound: save any file `afplay` plays (mp3, m4a, wav, aiff, ...) in `~/.omp/agent/sounds/` as `attention.<ext>`, e.g. `attention.mp3`. The one added last wins. Or point at a file anywhere: `export OMP_ATTENTION_SOUND=/System/Library/Sounds/Glass.aiff` in `~/.zshrc.local`.
+- Mute: `export OMP_ATTENTION_SOUND=0`.
+- A file that cannot play shows one warning in that session, which then stays silent.
+- A clip dropped in the folder plays from the next sound on; `OMP_ATTENTION_SOUND` applies to sessions started after you set it. No audio ships in this repo: `~/.omp/agent/sounds/` is never mirrored.
 
 ## Mirror mechanics
 
