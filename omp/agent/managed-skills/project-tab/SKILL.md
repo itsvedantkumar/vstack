@@ -21,6 +21,7 @@ Use when a request belongs to a different project or repo than this session's. T
 - The prompt: `Read ~/.omp/agent/handoffs/<file>.md and execute it end to end.`
 - Read `agent://peers?all&json`. If an entry's `cwd` is the project dir, `write` the prompt to `agent://<pid>`. It arrives when that session is idle and never answers a question it has open. Report "sent to the running <project> session".
 - Otherwise run `omp-tab <project dir> '<prompt>'`. It opens a new tab there, starts omp on the prompt and waits until omp is up (`opened tab N`). Focus stays on this tab. Report the tab number.
+- V away (overnight, or he said to just work) and the brief settles every decision he cares about: start it with `omp-tab --plan-yolo --plan-yolo-into=@task <project dir> '<prompt>'`. It plans, approves its own plan and builds with the task model. A plain `omp-tab` session waits at plan approval until V is back. Say in the brief that V can't be asked.
 - Never type into another session's tab: a session waiting on a question takes typed text as its answer.
 - Exit 3: the tab opened but omp was not confirmed; tell the user to look at that tab before anything starts another session. Any other non-zero exit means nothing was handed off: give the user the command to run themselves, `cd <project dir> && omp '<prompt>'`. Do not drive the screen instead.
 

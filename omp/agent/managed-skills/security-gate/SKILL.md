@@ -1,11 +1,11 @@
 ---
 name: security-gate
-description: "Final security gate for the user's own repos and live sites once design/features are done: runs the installed audit skills (cdmx security-audit, cloudflare-security-audit, Trail of Bits fp-check/sharp-edges/insecure-defaults/supply-chain/differential-review) plus a live-site scanner pass, triages to confirmed/needs_validation/rejected, fixes with tests, and reports in plain language"
+description: "Use as soon as work touches logins, sessions, passwords, API keys or secrets, user data, uploads, payments, permissions or rate limits — before building (list how it could be abused and what stops each) and again before shipping: the final gate for the user's own repos and live sites runs the installed audit skills (cdmx security-audit, cloudflare-security-audit, Trail of Bits fp-check/sharp-edges/insecure-defaults/supply-chain/differential-review) plus a live-site scanner pass, triages to confirmed/needs_validation/rejected, fixes with tests, and reports in plain language"
 ---
 
 # Security gate (own assets only)
 
-Orchestrator. The heavy method lives in vetted, installed skills; this file adds what they lack (live-site checks, stack-specific triage, the owner's ship flow). Run after design and features are final, and again after any auth, API, infra or dependency change.
+Orchestrator. The heavy method lives in vetted, installed skills; this file adds what they lack (abuse cases before building, live-site checks, stack-specific triage, the owner's ship flow). Phase 0 runs before building anything that touches logins, sessions, secrets, user data, uploads, permissions, limits or money. Phases 1 to 4 run after design and features are final, and again after any auth, API, infra or dependency change.
 
 Sources (researched 2026-12): cloudflare/security-audit-skill (MIT), cdmx-in/security-review (MIT), trailofbits/skills (CC BY-SA 4.0, used unmodified), anthropics/claude-code-security-review (MIT; exclusions adapted below). Install state: omp marketplaces `cdmx-security`, `trailofbits`; Claude Code has the same plugins; `cloudflare-security-audit` is copied into `~/.omp/agent/skills` and `~/.claude/skills`. The audit skills named below are hidden from the skill catalog (`skills.manualSkills`); load each with `read skill://<name>` when its phase starts.
 Install plugins ONLY as `name@marketplace` (`omp plugin install fp-check@trailofbits`). A bare name resolves to npm lookalikes.
@@ -17,6 +17,13 @@ Install plugins ONLY as `name@marketplace` (`omp plugin install fp-check@trailof
 - Scanners originate, the model refutes. Every reported finding has file:line or URL, a reproduction, and survived a separate verifier.
 - A tool that could not run is reported "not assessed", never "clean".
 - Never print secret values; use redact flags.
+
+## Phase 0: before building
+Write a short abuse list into the plan, then build each defense with a test:
+- For every entry point (form, endpoint, upload, webhook, scheduled job): who can reach it, how it could be abused (taking over an account, reading someone else's data, injection, oversized or malicious uploads, spam or free-tier quota exhaustion, leaked secrets, payment fraud), and what stops each.
+- Defaults: authenticate and authorize on the server for every request; check ownership on every record read or written; validate input where it enters; limit rate and size; keys from the secret store with the least access they need; no secrets or personal data in logs or error messages.
+- Each defense gets a test that attempts the abuse and is refused.
+- Proof before building is done: the abuse list with its defenses in the plan, one passing test per defense, and phases 1 to 4 before shipping.
 
 ## Phase 1: code (in a clean worktree of the default branch)
 1. `security-audit` (cdmx): full run. It drives Semgrep, gitleaks/TruffleHog, Trivy, OSV-Scanner, zizmor, Checkov, with canaries and suppression overrides.

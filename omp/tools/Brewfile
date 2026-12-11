@@ -126,3 +126,7 @@ brew "tmux"
 # Command-line benchmarking tool
 brew "hyperfine"
 cargo "cargo-llvm-cov"
+
+# ==== Uncategorized ====
+cargo "cargo-insta"
+cargo "just"

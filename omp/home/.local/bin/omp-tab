@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # omp-tab: start omp on a prompt in a project folder, in a new Ghostty tab.
 #
-#   omp-tab <project dir> <prompt>
+#   omp-tab [--omp-flag ...] <project dir> <prompt>
+#
+# Leading --flags pass to omp unchanged, e.g. `--plan-yolo
+# --plan-yolo-into=@task` for a session that has to plan and build while V is
+# away.
 #
 # Opens the tab in the front window (a new window when there is none), runs
 # `omp '<prompt>'` there, leaves the focus where it was and waits until omp is
@@ -17,12 +21,21 @@ die() {
 	echo "omp-tab: $1" >&2
 	exit "${2:-1}"
 }
-[[ $# -eq 2 && -n $1 && -n $2 ]] || die "usage: omp-tab <project dir> <prompt>" 2
+flags=()
+while [[ ${1-} == --?* ]]; do
+	[[ $1 =~ ^--[a-z][a-z0-9-]*(=[^[:cntrl:]]*)?$ ]] || die "not an omp flag: $1" 2
+	flags+=("$1")
+	shift
+done
+[[ $# -eq 2 && -n $1 && -n $2 ]] || die "usage: omp-tab [--omp-flag ...] <project dir> <prompt>" 2
 [[ $2 != *[[:cntrl:]]* ]] || die "the prompt must be one line without control characters" 2
 dir=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd) || die "no such folder: $1" 2
-# The prompt as one single-quoted shell word for the new tab's command line.
+# Each word (flags, then the prompt) single-quoted for the new tab's command line.
 q="'"
-command="omp '${2//$q/$q\\$q$q}'"
+command=omp
+for word in ${flags[@]+"${flags[@]}"} "$2"; do
+	command+=" '${word//$q/$q\\$q$q}'"
+done
 # The tab's shell reads it as one terminal line, which holds at most 1023 bytes.
 (($(printf %s "$command" | wc -c) <= 1000)) || die "the prompt is too long for a command line: put the text in a file and name the file" 2
 

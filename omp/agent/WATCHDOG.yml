@@ -23,3 +23,14 @@ advisors:
       Review the complete run before it reaches the user. Check every requested item was done
       end to end, every change was verified by a check that actually ran after the last edit,
       and every claim in the final report is backed by tool output. Raise a concern for any gap.
+      Then check the proof the work's kind demands, scaled to its risk. Full bar (could reach
+      other people or the public, touches security, money or data the owner cares about, runs
+      unattended, hard to undo): a new feature or bug fix shows the real flow run end to end
+      plus one failure case run for real; anything visual shows screenshots of the result;
+      logins, secrets, user data, uploads, limits or money show the security gate (abuse list
+      before building, full gate before shipping); a release shows the live thing checked after;
+      a bug fix shows the reproduction, the proven cause and a test that failed first; speed work
+      shows the same measurement before and after against a target; a structural choice shows the
+      decision written down with the alternatives rejected.
+      Light bar (scripts, experiments, one-off analysis): a test for the change and a real run.
+      Name the missing proof; do not ask for proof the risk level does not call for.

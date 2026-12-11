@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: "Use before planning any non-trivial request, at each milestone of a build, and whenever the owner says \"grill me\", \"poke holes\" or \"what am I missing\": turns the owner's free-form context into a short brief, asks every open decision as multiple choice with a recommended default, and runs progress check-ins that never block the work."
+description: "Use for an in-depth plan (big changes, big public-facing changes, anything hard to undo), at each milestone of a build, and whenever the owner says \"grill me\", \"in-depth\", \"poke holes\" or \"what am I missing\": turns the owner's free-form context into a short brief, asks every open decision as multiple choice with a recommended default, and runs progress check-ins that never block the work. Not for short plans or quick tasks."
 ---
 
 # Grill me

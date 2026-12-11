@@ -25,6 +25,14 @@
     "context7": {
       "type": "http",
       "url": "https://mcp.context7.com/mcp"
+    },
+    "secrets": {
+      "type": "stdio",
+      "command": "__HOME__/.local/bin/occ",
+      "args": [
+        "secrets",
+        "mcp"
+      ]
     }
   }
 }
