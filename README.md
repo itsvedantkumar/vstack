@@ -59,7 +59,7 @@ On macOS, every interactive omp session plays a sound when it stops and needs yo
 - Your own sound: save any file `afplay` plays (mp3, m4a, wav, aiff, ...) in `~/.omp/agent/sounds/` as `attention.<ext>`, e.g. `attention.mp3`. The one added last wins. Or point at a file anywhere: `export OMP_ATTENTION_SOUND=/System/Library/Sounds/Glass.aiff` in `~/.zshrc.local`.
 - Mute: `export OMP_ATTENTION_SOUND=0`.
 - A file that cannot play shows one warning in that session, which then stays silent.
-- A clip dropped in the folder plays from the next sound on; `OMP_ATTENTION_SOUND` applies to sessions started after you set it. No audio ships in this repo: `~/.omp/agent/sounds/` is never mirrored.
+- A clip dropped in the folder plays from the next sound on, unless `OMP_ATTENTION_SOUND` names a file, which wins; `OMP_ATTENTION_SOUND` applies to sessions started after you set it. No audio ships in this repo: `~/.omp/agent/sounds/` is never mirrored.
 
 ## Mirror mechanics
 
