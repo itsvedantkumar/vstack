@@ -54,6 +54,9 @@ function watch(pi: ExtensionAPI, deps: AttentionDeps): void {
 	// message_end: a failed reply can be pruned from agent_end's context.
 	let runReply: { stopReason?: string } | undefined;
 	let settledReply: typeof runReply;
+	// Loops started and not yet ended: omp can report a loop's end after the next
+	// loop has started, and that late end must not mark the new reply as seen.
+	let openLoops = 0;
 	// Tool calls executing now, and each open `ask` with the calls it waits for:
 	// `ask` shows its form only after every earlier call of its batch has ended.
 	let running = new Set<string>();
@@ -79,6 +82,7 @@ function watch(pi: ExtensionAPI, deps: AttentionDeps): void {
 
 	pi.on("agent_start", () => {
 		generation++;
+		openLoops++;
 		running = new Set();
 		asks = new Map();
 		runReply = undefined;
@@ -87,9 +91,11 @@ function watch(pi: ExtensionAPI, deps: AttentionDeps): void {
 		if (event.message.role === "assistant") runReply = event.message;
 	});
 	pi.on("agent_end", (event, ctx) => {
-		// No reply means the run was stopped before the model answered; a reply the
-		// previous pause already saw means Esc ended a wait on background work.
-		// Both, like an aborted reply, are the user's own doing.
+		const late = openLoops > 1;
+		openLoops = Math.max(0, openLoops - 1);
+		if (late) return;
+		// No reply means the loop ended without one (a deadline, a cost cap); a reply
+		// the previous pause already saw means Esc ended a wait on background work.
 		const reply = runReply;
 		const seen = reply === settledReply;
 		settledReply = reply;

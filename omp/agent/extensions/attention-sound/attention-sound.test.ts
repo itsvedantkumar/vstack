@@ -87,7 +87,7 @@ describe("turn end", () => {
 		expect(h.plays).toEqual([]);
 	});
 
-	test("stays silent when the run was stopped before the model replied", async () => {
+	test("stays silent when a loop ended without any reply (deadline, cost cap)", async () => {
 		const h = await mainSession();
 		await h.emit("agent_start");
 		await h.emit("agent_end", { messages: [] });
@@ -108,6 +108,18 @@ describe("turn end", () => {
 		const h = await mainSession();
 		await h.turn("stop", { willContinue: true, awaitingAsyncWork: true });
 		await h.turn("stop");
+		await h.advance(1500);
+		expect(h.plays).toEqual([1500]);
+	});
+
+	test("an older loop's end arriving after the next loop started does not hide the next one's sound", async () => {
+		const h = await mainSession();
+		await h.emit("agent_start");
+		await h.emit("message_end", { message: { role: "assistant", stopReason: "stop" } });
+		await h.emit("agent_start");
+		await h.emit("message_end", { message: { role: "assistant", stopReason: "stop" } });
+		await h.emit("agent_end", { messages: [], willContinue: true }); // the first loop's late end
+		await h.emit("agent_end", { messages: [] });
 		await h.advance(1500);
 		expect(h.plays).toEqual([1500]);
 	});
