@@ -8,13 +8,16 @@ description: "When the user brings up a different project than the current sessi
 Use when a request belongs to a different project or repo than this session's. The user doesn't want to manage this; do it for them, then say one line about it ("Started <project> in its own tab").
 
 ## 1. Write the brief
+The brief carries the request, not a plan. The receiving session owns the project and does the one round of research and the one plan; research done here is repeated there and goes stale. Decided 2026-12-14 after a handoff was planned twice.
 - Path: `~/.omp/agent/handoffs/<project>-<YYYY-MM-DD>.md` (`mkdir -p` first).
 - Contents:
   - the user's request, verbatim plus clarifications;
   - hard constraints they stated;
-  - relevant findings or research from this session (paste them; the new session can't see this one);
+  - pointers to where to look (folder, repo, URLs, files or docs the user named);
+  - facts that exist only in this session's conversation and nowhere the new session can look them up (paste them);
   - the target folder or repo;
-  - what "done" means.
+  - what "done" means, in the user's terms.
+- Not in the brief: no reading of the other project's code, no defaults, plans, checks or risk lists. Questions the user still has to answer go in as open questions, not as assumed answers.
 - The brief is self-contained. Never point at this session's transcript.
 
 ## 2. Hand it to the project's session (macOS Ghostty, `omp-tab`)

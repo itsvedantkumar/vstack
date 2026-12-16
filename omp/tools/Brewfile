@@ -128,5 +128,7 @@ brew "hyperfine"
 cargo "cargo-llvm-cov"
 
 # ==== Uncategorized ====
+# Development framework for multimedia applications
+brew "gstreamer"
 cargo "cargo-insta"
 cargo "just"
