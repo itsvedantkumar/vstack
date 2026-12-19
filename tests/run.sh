@@ -108,6 +108,12 @@ echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
 echo "db" >"$a/agent.db"
 echo "private brief" >"$a/handoffs/brief.md"
 mkdir -p "$a/sounds" && echo "audio" >"$a/sounds/attention.m4a"
+# voice: its code is mirrored; its data (~/.omp/voice, a sibling of agent/) never is.
+mkdir -p "$a/extensions/voice" "$o/voice"
+echo "export default () => {}" >"$a/extensions/voice/index.ts"
+echo "voice-private-sentinel" >"$o/voice/profile.md"
+echo "voice-private-sentinel" >"$o/voice/typing.jsonl"
+printf '#!/usr/bin/env bash\nexec true\n' >"$HOME/.local/bin/voice" && chmod +x "$HOME/.local/bin/voice"
 echo "# misc" >"$HOME/Projects/misc/README.md"
 echo "# misc/scratch" >"$HOME/Projects/misc/scratch/.omp/AGENTS.md"
 echo "scratch output" >"$HOME/Projects/misc/scratch/work/notes.txt"
@@ -154,6 +160,7 @@ check "Ghostty config in a path with spaces mirrored" 'grep -q "theme = dark" "$
 check "personal .local files never mirrored" '[[ ! -e $h/.zshrc.local && ! -e $h/.gitconfig.local ]] && ! grep -rq "private" "$r/omp"'
 check "only scripts mirrored from ~/.local/bin, executable" '[[ -x $h/.local/bin/wt && ! -e $h/.local/bin/tool && ! -e $h/.local/bin/link ]]'
 check "control center launcher and extension are not mirrored" '[[ ! -e $h/.local/bin/occ && ! -e $m/extensions/control-center.ts && -f $m/extensions/e.ts ]]'
+check "voice code is mirrored, voice data never is" '[[ -f $m/extensions/voice/index.ts && -x $h/.local/bin/voice && ! -e $r/omp/voice ]] && ! grep -rq voice-private-sentinel "$r/omp"'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
 bf=$r/omp/tools/Brewfile

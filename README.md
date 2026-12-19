@@ -12,14 +12,14 @@ My [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi) setup: guidelines, sett
 | `agent/RULES.md`, `agent/rules/` | Hard rules; these also reach subagents |
 | `agent/config.yml` | Model roles and fallbacks, guardrails, status line, plan-on-startup |
 | `agent/WATCHDOG.yml` | Advisor reviewers (live and final) |
-| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days), `attention-sound` (plays a sound when a session needs you; see [Attention sound](#attention-sound)). `control-center.ts` is written by `occ install` with this machine's paths and is not mirrored. |
+| `agent/extensions/` | `plan-goal` (approved plan becomes the session goal), `project-root` (routing sessions start outside plan mode), `weekly-quota` (account-wide weekly quota in the status line, same in every session), `setup-health` (warns at session start when `setup-doctor` failed or has not run for 8+ days), `attention-sound` (plays a sound when a session needs you; see [Attention sound](#attention-sound)), `voice` (learns how you write; see [Voice](#voice)). `control-center.ts` is written by `occ install` with this machine's paths and is not mirrored. |
 | `agent/skills/`, `agent/managed-skills/` | `security-gate`, `cloudflare-security-audit`, `blast-radius`, `grill-me`, `project-tab`, `omp-config-guardrails` |
 | `agent/mcp.json` | MCP servers: Context7 always on; GitHub, Vercel and Cloudflare API defined but off, mounted when a task needs one (`o2ctl mcp mount <name>`). Credentials as `${...}` placeholders |
 | `plugins.json` | Marketplaces and plugins with pinned versions (installed, not vendored) |
 | `projects/misc/` | `~/Projects/misc/<category>` layout for work with no repo |
 | `tools/Brewfile` | Every Homebrew formula and cask, and the cargo and go installs on my machine, grouped by category: security, code quality, testing, languages, cloud, git, data, shell, apps. Categories come from `tools/categories.tsv` at the repo root. |
 | `tools/mise.toml` | Runtimes and CLIs managed by mise, grouped the same way: node, go, rust, bun, gh, ripgrep, ... and every global npm CLI (`npm:` backend, so they survive Node upgrades) |
-| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `codex-vercel`, `setup-upgrade`, `setup-doctor`, `omp-tab` (starts omp on a prompt in a project folder, in a new Ghostty tab). Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
+| `home/` | Dotfiles (zsh, git, starship, Ghostty and tmux when present) and my scripts in `~/.local/bin`: `codex-vercel`, `setup-upgrade`, `setup-doctor`, `omp-tab` (starts omp on a prompt in a project folder, in a new Ghostty tab), `voice`. Personal settings stay in `~/.zshrc.local` and `~/.gitconfig.local`, which are never mirrored. |
 
 ## Session flow
 
@@ -60,6 +60,16 @@ On macOS, every interactive omp session plays a sound when it stops and needs yo
 - Mute: `export OMP_ATTENTION_SOUND=0`.
 - A file that cannot play shows one warning in that session, which then stays silent.
 - A clip dropped in the folder plays from the next sound on, unless `OMP_ATTENTION_SOUND` names a file, which wins; `OMP_ATTENTION_SOUND` applies to sessions started after you set it. No audio ships in this repo: `~/.omp/agent/sounds/` is never mirrored.
+
+## Voice
+
+`voice` learns how you write, so text an agent drafts under your name (pull request descriptions, comments, emails, messages) sounds like you. Agents read the profile through the `voice` skill before drafting; commit messages and docs are left alone.
+
+- It learns from your omp prompts, the posts in the folders you list, and GitHub comments you wrote yourself on other people's repos before a cutoff date. Text that looks like a password, key, code or card number is dropped before it is stored or sent.
+- In the omp prompt box it counts how you type (characters typed, erased and pasted) and keeps prompts you typed yourself; pasted, dictated or recalled text is left out.
+- The profile and everything it learns from stay in `~/.omp/voice/`, readable by you only and never mirrored.
+- Set up: create `~/.omp/voice/config.json`, e.g. `{"name": "Your Name", "site_dirs": ["~/site/content/posts"], "github_login": "you", "github_until": "2026-01-01"}`, then `voice refresh` and `voice schedule` (every Sunday at 20:00; a notification says what changed).
+- `voice show` prints the profile, `voice status` summarizes it, `voice note "<what to change>"` corrects the next refresh, `voice rollback` restores the previous version. Log: `~/Library/Logs/voice.log`.
 
 ## Mirror mechanics
 
