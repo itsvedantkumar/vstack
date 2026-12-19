@@ -63,7 +63,7 @@ On macOS, every interactive omp session plays a sound when it stops and needs yo
 
 ## Voice
 
-`voice` learns how you write, so text an agent drafts under your name (pull request descriptions, comments, emails, messages) sounds like you. Agents read the profile through the `voice` skill before drafting; commit messages and docs are left alone.
+`voice` learns how you write and keeps a profile of it, so drafts written for you sound like you.
 
 - It learns from your omp prompts, the posts in the folders you list, and GitHub comments you wrote yourself on other people's repos before a cutoff date. Text that looks like a password, key, code or card number is dropped before it is stored or sent.
 - In the omp prompt box it counts how you type (characters typed, erased and pasted) and keeps prompts you typed yourself; pasted, dictated or recalled text is left out.
