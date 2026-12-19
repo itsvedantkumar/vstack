@@ -34,15 +34,15 @@ afterEach(() => {
 
 const mode = (file: string) => fs.statSync(file).mode & 0o777;
 
-function historyDb(file: string, prompts: string[]) {
+function historyDb(file: string, prompts: string[], cwd: (i: number) => string | null = () => null) {
 	const db = new Database(file);
 	db.run(`CREATE TABLE history (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		prompt TEXT NOT NULL UNIQUE,
 		created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)),
 		cwd TEXT, session_id TEXT, use_count INTEGER NOT NULL DEFAULT 1)`);
-	const insert = db.prepare("INSERT INTO history (prompt, created_at) VALUES (?, ?)");
-	prompts.forEach((p, i) => insert.run(p, 1_700_000_000 + i));
+	const insert = db.prepare("INSERT INTO history (prompt, created_at, cwd) VALUES (?, ?, ?)");
+	prompts.forEach((p, i) => insert.run(p, 1_700_000_000 + i, cwd(i)));
 	db.close();
 }
 
@@ -297,6 +297,16 @@ describe("collect", () => {
 		expect(r.items.every(i => i.at > 1_600_000_000_000)).toBe(true);
 	});
 
+	test("prompts from sessions in a temp dir are test runs, not his writing", async () => {
+		const f = fixture([]);
+		const db = path.join(f.root, "cwd.db");
+		const dirs = ["/opt/projects/x", "/tmp/pg-test", "/private/var/folders/ab/T/tmp.1", null];
+		historyDb(db, ["fix the header", "Plan: create hello.txt", "Make exactly ONE call", "continue"], i => dirs[i]);
+		const r = await collect({ name: "Test" }, { ...f.opts, historyDb: db });
+		expect(r.items.map(i => i.text).sort()).toEqual(["continue", "fix the header"]);
+		expect(r.dropped.prompts).toBe(2);
+	});
+
 	test("a pasted typing record removes its history row too", async () => {
 		const f = fixture(["continue", "fix the thing & ship it"]);
 		fs.writeFileSync(
@@ -503,6 +513,14 @@ describe("voice refresh", () => {
 		const prompt = fs.readFileSync(path.join(c.stub, "prompt-1"), "utf8");
 		expect(prompt).toContain("\u2060@~/.ssh/id_test");
 		expect(prompt).not.toMatch(/(^|[\s([{<"'`])@/m);
+	});
+
+	test("a word joiner the model copies from a sample is removed", () => {
+		const c = cli();
+		fs.writeFileSync(path.join(c.stub, "answer"), ANSWER.replace("- Casual.", '- Greets by handle: "Hi \u2060@someone ,".'));
+		expect(c.run(["refresh"]).code).toBe(0);
+		expect(c.read("profile.md")).toContain('"Hi @someone ,"');
+		expect(c.read("profile.md")).not.toContain("\u2060");
 	});
 
 	test("makes no model call when nothing is new, unless forced", () => {

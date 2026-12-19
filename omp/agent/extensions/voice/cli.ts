@@ -297,7 +297,8 @@ async function refresh(args: string[]): Promise<void> {
 		const privateTexts = c.items.filter(i => i.source === "prompts").map(i => i.text);
 
 		const attempt = async (text: string) => {
-			const stdout = await askModel(dir, text);
+			// The word joiners put before each @ in the samples must not reach the profile.
+			const stdout = (await askModel(dir, text)).replace(/\u2060/g, "");
 			const parsed = parseModelOutput(stdout);
 			const violations = parsed
 				? [...checkProfile(parsed.profile, cfg.name, privateTexts), ...checkChanges(parsed.changes, privateTexts)]

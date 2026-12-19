@@ -21,6 +21,7 @@ export type Item = { source: Source; id: string; at: number; text: string; label
 export type Config = { name: string; site_dirs?: string[]; github_login?: string; github_until?: string };
 export type Collected = { items: Item[]; dropped: Record<Source, number>; warnings: string[]; typing: TypingRecord[] };
 
+const TEMP_CWD = /^(?:\/private)?\/(?:tmp|var\/folders)\//;
 const GITHUB_PAGES = 5;
 const GITHUB_QUERY =
 	"query($login:String!,$cursor:String){user(login:$login){issueComments(first:100,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{body createdAt lastEditedAt url repository{owner{login}}}}}}";
@@ -62,10 +63,12 @@ function prompts(opts: { historyDb: string; voiceDir: string }, out: Collected):
 	if (fs.existsSync(opts.historyDb)) {
 		const db = new Database(opts.historyDb, { readonly: true });
 		try {
-			for (const row of db.query<{ prompt: string; created_at: number }, []>("SELECT prompt, created_at FROM history").all()) {
+			const rows = db.query<{ prompt: string; created_at: number; cwd: string | null }, []>("SELECT prompt, created_at, cwd FROM history").all();
+			for (const row of rows) {
 				const text = row.prompt.trim();
 				if (logged.has(text)) continue;
-				if (ownPrompt(text)) keep(text, row.created_at * 1000);
+				// Sessions in a temp dir are scripted test runs, not his writing.
+				if (ownPrompt(text) && !TEMP_CWD.test(row.cwd ?? "")) keep(text, row.created_at * 1000);
 				else out.dropped.prompts++;
 			}
 		} finally {
