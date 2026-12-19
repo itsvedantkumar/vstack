@@ -19,7 +19,7 @@ fail() { printf 'FAIL  %s\n' "$1"; failures+=("$1"); }
 # Tools the skills, agents and scripts call by name.
 for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker vercel wrangler \
 	gitleaks betterleaks trufflehog trivy osv-scanner semgrep nuclei nmap testssl.sh \
-	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep omp-tab; do
+	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep omp-tab voice; do
 	if command -v "$tool" >/dev/null; then ok "$tool"; else fail "$tool missing"; fi
 done
 
@@ -62,9 +62,14 @@ else
 	fail "weekly quota not pinned in the status bar (needs weekly-quota.ts, statusLine.preset custom, and status before model, behind only pi and vim, in statusLine.leftSegments)"
 fi
 
-for job in com.itsvedantkumar.vstack-sync com.itsvedantkumar.setup-upgrade; do
+for job in com.itsvedantkumar.vstack-sync com.itsvedantkumar.setup-upgrade com.itsvedantkumar.voice-refresh; do
 	if launchctl list "$job" >/dev/null 2>&1; then ok "launchd $job"; else fail "launchd job $job not loaded"; fi
 done
+
+# A refresh that finds nothing new still records its check, so a quiet week passes.
+voice_state=$HOME/.omp/voice/state.json
+if [[ -f $voice_state && -z $(find "$voice_state" -mtime +10) ]]; then ok "voice refreshed within 10 days"
+else fail "voice has not refreshed for 10+ days (see ~/Library/Logs/voice.log)"; fi
 
 stamp=$HOME/.local/share/vstack-mirror/.git/vstack-last-sync
 if [[ -f $stamp ]] && [[ -z $(find "$stamp" -mtime +5) ]]; then ok "vstack synced within 5 days"

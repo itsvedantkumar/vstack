@@ -128,7 +128,33 @@ brew "hyperfine"
 cargo "cargo-llvm-cov"
 
 # ==== Uncategorized ====
+# Next-generation test runner for Rust
+brew "cargo-nextest"
+# Dependency Manager for PHP
+brew "composer"
+# CommonMark + GFM compatible Markdown parser and renderer
+brew "comrak"
+# Pluggable and configurable code formatting platform written in Rust
+brew "dprint"
+# Functional metaprogramming aware language built on Erlang VM
+brew "elixir"
 # Development framework for multimedia applications
 brew "gstreamer"
+# Lightweight and flexible command-line JSON processor
+brew "jq"
+# Powerful, lightweight programming language
+brew "lua@5.4"
+# Package manager for the Lua programming language
+brew "luarocks"
+# Development kit for the Java programming language
+brew "openjdk@17"
+# General-purpose scripting language
+brew "php@8.4"
+# Command-line tools for building and debugging Android apps
+cask "android-commandlinetools"
+# UI toolkit for building applications for mobile, web and desktop
+cask "flutter"
+go "github.com/toml-lang/toml-test/v2/cmd/toml-test"
 cargo "cargo-insta"
+cargo "cargo-public-api"
 cargo "just"

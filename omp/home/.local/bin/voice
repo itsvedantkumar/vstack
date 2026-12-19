@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# voice: learn how the owner writes and keep a profile of it (~/.omp/voice).
+# `voice` alone prints the commands; the code is ~/.omp/agent/extensions/voice/cli.ts.
+set -euo pipefail
+exec bun "$HOME/.omp/agent/extensions/voice/cli.ts" "$@"

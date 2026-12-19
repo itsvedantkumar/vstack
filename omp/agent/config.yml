@@ -1,5 +1,4 @@
 modelRoles:
-  default: anthropic/claude-opus-5-5
   smol: anthropic/claude-sonnet-5-5:low
   slow: anthropic/claude-fable-5-2:max
   plan: anthropic/claude-fable-5-2:xhigh
@@ -11,6 +10,7 @@ modelRoles:
   tiny: anthropic/claude-haiku-5-5
   memory: anthropic/claude-sonnet-5-5:low
   judge: anthropic/claude-haiku-5-5
+  default: anthropic/claude-opus-5-5
 symbolPreset: unicode
 theme:
   dark: titanium
@@ -112,8 +112,18 @@ tui:
   textSizing: true
   imeSafeCursor: true
 display:
-  showTokenUsage: true
   cacheMissMarker: true
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
 composer:
   shape: box
   predictions: false
