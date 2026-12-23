@@ -16,6 +16,18 @@ fail() {
 }
 check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
+# set -e ends the suite at the first unguarded failure. Say where and show the
+# newest log, instead of exiting with no output.
+on_abort() {
+	local newest
+	# ls, not -nt: bash 3.2 compares whole seconds. The names are ours.
+	# shellcheck disable=SC2012
+	newest=$(ls -t "$t"/*.log 2>/dev/null | head -n 1) || true
+	printf 'ABORTED at line %s: %s\n' "$1" "$2"
+	if [[ -n $newest ]]; then cat "$newest"; fi
+}
+trap 'on_abort "$LINENO" "$BASH_COMMAND"' ERR
+
 # With the developer's own redaction rules on this machine, no hand-written
 # file (everything outside omp/) may match one. bin/sync guards omp/ itself.
 own_rules=$HOME/.config/vstack/redactions.tsv
@@ -144,8 +156,8 @@ git -C "$r" commit -qm init
 git -C "$r" push -q origin main
 
 # --- sync -------------------------------------------------------------------
-out=$("$r/bin/sync" --dry-run 2>&1)
-check "dry run reports changes" '[[ $out == *"would change"* ]]'
+"$r/bin/sync" --dry-run >"$t/sync0.log" 2>&1
+check "dry run reports changes" 'grep -q "would change" "$t/sync0.log"'
 check "dry run writes nothing" '[[ ! -e $r/omp ]]'
 
 "$r/bin/sync" >"$t/sync.log" 2>&1 || { cat "$t/sync.log"; fail "sync runs"; }
@@ -191,6 +203,22 @@ echo "token: $token" >>"$a/AGENTS.md"
 if "$r/bin/sync" >"$t/sync3.log" 2>&1; then fail "leak blocks sync"; else pass "leak blocks sync"; fi
 check "leak leaves repo untouched" '! grep -rq "$token" "$r/omp" && [[ $(git -C "$r" rev-list --count main) == 2 && -z $(git -C "$r" status --porcelain) ]]'
 sed -i.tmp '$d' "$a/AGENTS.md" && rm "$a/AGENTS.md.tmp"
+
+# Each scanner blocks on its own: with the other one stubbed to pass, a token
+# in a mirrored dotfile still stops the sync.
+echo "export GH_TOKEN=$token" >>"$HOME/.zshrc"
+for scanner in gitleaks betterleaks; do
+	if [[ $scanner == gitleaks ]]; then other=betterleaks; else other=gitleaks; fi
+	mkdir -p "$t/only-$scanner"
+	printf '#!/usr/bin/env bash\nexit 0\n' >"$t/only-$scanner/$other"
+	chmod +x "$t/only-$scanner/$other"
+	if PATH=$t/only-$scanner:$PATH "$r/bin/sync" --dry-run >"$t/scan-$scanner.log" 2>&1; then
+		fail "$scanner alone blocks a leaked token"
+	else
+		check "$scanner alone blocks a leaked token" 'grep -q "error: $scanner found a leak or failed to run" "$t/scan-$scanner.log"'
+	fi
+done
+sed -i.tmp '$d' "$HOME/.zshrc" && rm "$HOME/.zshrc.tmp"
 
 echo "mail me at someone@gmail.com" >>"$a/RULES.md"
 if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
@@ -267,7 +295,7 @@ check "control-center rejects extra arguments" '"$r/bin/control-center" --remove
 mkdir "$t/gitwrap" "$t/cwd"
 printf '#!/usr/bin/env bash\necho "$1 $2 $3 prompt=${GIT_TERMINAL_PROMPT-unset}" >>"%s/git-calls"\nexec "%s" "$@"\n' "$t" "$(command -v git)" >"$t/gitwrap/git"
 chmod +x "$t/gitwrap/git"
-(unset GIT_TERMINAL_PROMPT && PATH=$t/gitwrap:$PATH "$r/bin/control-center" >/dev/null)
+env -u GIT_TERMINAL_PROMPT PATH="$t/gitwrap:$PATH" "$r/bin/control-center" >/dev/null
 check "the control center update never waits for a username" 'grep -q " pull prompt=0$" "$t/git-calls"'
 (cd "$t/cwd" && VSTACK_OCC_DIR="--upload-pack=touch $t/pwned;" "$r/bin/control-center" >/dev/null 2>&1) || true
 check "a clone folder that looks like an option is not run as one" '[[ ! -e $t/pwned ]]'

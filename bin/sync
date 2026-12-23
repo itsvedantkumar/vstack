@@ -198,8 +198,8 @@ if grep -rInE '/(Users|home)/[A-Za-z0-9]' "$out"; then die "absolute home path i
 if grep -rInoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z.]{2,}' "$out" | grep -vE '@(example\.(com|org)|users\.noreply\.github\.com)|:git@'; then
 	die "email address in mirror"
 fi
-gitleaks dir --no-banner --redact -l warn "$out" || die "gitleaks reported a leak; nothing was written"
-betterleaks dir --no-banner --redact -l warn "$out" || die "betterleaks reported a leak; nothing was written"
+gitleaks dir --no-banner --redact -l warn "$out" || die "gitleaks found a leak or failed to run; nothing was written"
+betterleaks filesystem --no-banner --redact -l warn "$out" || die "betterleaks found a leak or failed to run; nothing was written"
 log "mirror built and scanned clean"
 
 # --- publish ----------------------------------------------------------------
