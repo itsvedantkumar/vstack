@@ -110,7 +110,7 @@ brew "testssl"
 # Vulnerability scanner for container images, file systems, and Git repos
 brew "trivy"
 # Find and verify credentials
-brew "trufflehog"
+brew "trufflehog", link: false
 # Find security issues in GitHub Actions setups
 brew "zizmor"
 go "golang.org/x/vuln/cmd/govulncheck"

@@ -27,7 +27,7 @@ Write a short abuse list into the plan, then build each defense with a test:
 
 ## Phase 1: code (in a clean worktree of the default branch)
 1. `security-audit` (cdmx): full run. It drives Semgrep, gitleaks/TruffleHog, Trivy, OSV-Scanner, zizmor, Checkov, with canaries and suppression overrides.
-2. Secrets across every ref, which cdmx doesn't cover: `betterleaks git --redact --log-opts="--all" -f json -r out.json .` and `trufflehog git file://$PWD --only-verified`. A verified-live secret is critical: tell the owner to rotate now.
+2. Secrets across every ref, which cdmx doesn't cover: `betterleaks git --redact -o out.json .` and `trufflehog git file://$PWD --only-verified`. A verified-live secret is critical: tell the owner to rotate now.
 3. `cloudflare-security-audit` in full-audit mode for logic bugs (auth, sessions, access control, SSRF, client-side, cloud/deploy). Use the `standard` profile.
 4. Trail of Bits second opinions: `sharp-edges` (auth/env/rate-limit footguns, insecure defaults), `supply-chain-risk-auditor` (npm lockfile). `insecure-defaults` (fail-open configs, fallback secrets) needs Claude Code's Workflow tool, which omp lacks: it runs only in Claude Code (`/insecure-defaults:audit <path>`). From omp, report it as not assessed unless the owner ran it there. For a PR or branch, use `differential-review`.
 5. An older-Claude second opinion when the owner wants one: `claude -p "<authorized scoped prompt>" --model claude-opus-4-6 --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*)"`. Put the prompt before the variadic `--allowedTools` and run it as an async job.

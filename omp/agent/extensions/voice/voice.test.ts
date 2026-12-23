@@ -472,7 +472,7 @@ describe("voice refresh", () => {
 		expect(c.read("changes.log")).toContain("- first profile");
 		const argv = fs.readFileSync(path.join(c.stub, "argv-1"), "utf8").split("\n");
 		for (const flag of ["--no-tools", "--no-session", "--no-context-files", "--no-skills", "--no-rules"]) expect(argv).toContain(flag);
-		expect(argv[argv.indexOf("--model") + 1]).toBe("anthropic/claude-opus-5-5");
+		expect(argv[argv.indexOf("--model") + 1]).toBe("anthropic/claude-opus-5-6");
 		const prompt = fs.readFileSync(path.join(c.stub, "prompt-1"), "utf8");
 		expect(prompt).toContain("You maintain a writing-style profile for Test.");
 		expect(prompt).toContain("prompt number 19 about the garden fence");

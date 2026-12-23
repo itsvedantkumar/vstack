@@ -198,7 +198,7 @@ async function askModel(dir: string, prompt: string): Promise<string> {
 			"--no-skills",
 			"--no-rules",
 			"--model",
-			process.env.VOICE_MODEL || "anthropic/claude-opus-5-5",
+			process.env.VOICE_MODEL || "anthropic/claude-opus-5-6",
 			"--thinking",
 			"high",
 			"--config",
@@ -325,7 +325,7 @@ async function refresh(args: string[]): Promise<void> {
 		writePrivate(`${profileFile}.tmp`, profile);
 		fs.renameSync(`${profileFile}.tmp`, profileFile);
 		const dropped = c.dropped;
-		const model = process.env.VOICE_MODEL || "anthropic/claude-opus-5-5";
+		const model = process.env.VOICE_MODEL || "anthropic/claude-opus-5-6";
 		writePrivate(path.join(dir, "state.json"), JSON.stringify({ lastRefreshAt: now, lastCheckAt: now, counts, dropped, model }, null, 2));
 		appendPrivate(path.join(dir, "changes.log"), `## ${new Date(now).toISOString()}\n${changes.map(b => `- ${b}`).join("\n")}\n\n`);
 		log("profile updated:");
