@@ -24,6 +24,7 @@ Past reviews found the same defects again and again: the real path never run, er
 ## 4. Run it for real
 - Run the actual flow the way a user would: the CLI with real arguments, the page in a browser, the endpoint with `curl` against a local or preview server. Unit tests alone are not proof.
 - Run the failure check for real too.
+- Before telling the owner it is ready to use, use the whole product the way they will, not only the part you changed. Sign in as each kind of user with the exact logins you are about to hand over. Open every screen from the navigation and do its main job with realistic data. Then the awkward paths: a wrong password, signing out and back in, refresh and the back button mid-task, phone width, and a page that was already open before the latest version started (open it, restart or release, then use it without reloading). Fix whatever fails before you report. The report carries the list: user, screen, action, result. On a live product use clearly marked test records and remove them afterwards; anything that would message, charge or delete for a real person is done on a preview instead, and the report says so. A small change to a product already handed over needs only the changed flow and sign-in.
 - Read the full diff as a hostile reviewer, fix what you find, and repeat until a pass finds nothing.
 
 ## 5. Say only what you saw
@@ -35,3 +36,4 @@ Past reviews found the same defects again and again: the real path never run, er
 - [ ] the real flow run end to end (command and output, or a screenshot)
 - [ ] one failure case run for real, with its result
 - [ ] docs and report claims match the code
+- [ ] for anything handed over to be used: the walk-through list, every row passing, including the page left open across the new version

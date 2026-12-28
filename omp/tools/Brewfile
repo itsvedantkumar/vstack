@@ -130,6 +130,8 @@ cargo "cargo-llvm-cov"
 # ==== Uncategorized ====
 # Next-generation test runner for Rust
 brew "cargo-nextest"
+# Cloudflare Tunnel client (formerly Argo Tunnel)
+brew "cloudflared"
 # Dependency Manager for PHP
 brew "composer"
 # CommonMark + GFM compatible Markdown parser and renderer
