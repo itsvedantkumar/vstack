@@ -354,11 +354,10 @@ check "Impeccable is skipped for a non-default target" 'grep -q "Impeccable skip
 unset VSTACK_OMP_DIR VSTACK_PROJECTS_DIR
 
 # --- Impeccable -------------------------------------------------------------
-# A home of its own, a stand-in download and an npx that installs what it is
-# given. The fixture pin replaces tools/impeccable, whose format is checked.
+# A home of its own, a stand-in download and an npx that, like the real one,
+# prefers the package in the current folder; the install must never call it.
+# The fixture pin replaces tools/impeccable, whose format is checked.
 check "the Impeccable pin is a version and a sha256" 'grep -qxE "[0-9]+\.[0-9]+\.[0-9]+ [0-9a-f]{64}" "$src/tools/impeccable"'
-echo "impeccable files" >"$t/universal.zip"
-echo "1.2.3 $(shasum -a 256 "$t/universal.zip" | cut -d' ' -f1)" >"$r/tools/impeccable"
 mkdir "$t/imp"
 cat >"$t/imp/curl" <<EOF
 #!/usr/bin/env bash
@@ -370,39 +369,104 @@ cp "$t/universal.zip" "\$2"
 EOF
 cat >"$t/imp/npx" <<EOF
 #!/usr/bin/env bash
-echo "npx \$* track=\$DO_NOT_TRACK telemetry=\$IMPECCABLE_NO_TELEMETRY update=\$IMPECCABLE_NO_UPDATE_CHECK" >>"$t/imp-calls"
-cmp -s "\$IMPECCABLE_BUNDLE_PATH" "$t/universal.zip" || exit 1
-s=\$HOME/.omp/agent/skills/impeccable
-mkdir -p "\$s/scripts"
-printf -- '---\nname: impeccable\nversion: 1.2.3\n---\n' >"\$s/SKILL.md"
-printf '#!/bin/sh\necho "impeccable 1.2.3"\n' >"\$s/scripts/impeccable"
-chmod +x "\$s/scripts/impeccable"
+echo "npx \$*" >>"$t/imp-calls"
+exec ./node_modules/.bin/impeccable
 EOF
 # npm says what the newest release is.
 printf '#!/usr/bin/env bash\n[[ -n ${NPM_LATEST:-} ]] || exit 1\necho "$NPM_LATEST"\n' >"$t/imp/npm"
 chmod +x "$t/imp/curl" "$t/imp/npx" "$t/imp/npm"
+
+# The release zip holds one build of the skill per agent.
+zs=$t/zip-src
+zskill=$zs/.omp/skills/impeccable
+mkdir -p "$zskill/scripts" "$zskill/reference" "$zs/.claude/skills/impeccable"
+printf -- '---\nname: impeccable\nversion: 1.2.3\n---\n' >"$zskill/SKILL.md"
+echo "the build for another agent" >"$zs/.claude/skills/impeccable/SKILL.md"
+echo "run .omp/skills/impeccable/scripts/impeccable" >"$zskill/reference/polish.md"
+printf '#!/bin/sh\necho "impeccable 1.2.3"\n' >"$zskill/scripts/impeccable"
+chmod +x "$zskill/scripts/impeccable"
+# release [path...]: these paths of the source become the release, with a pin that matches.
+release() {
+	rm -f "$t/universal.zip"
+	(cd "$zs" && zip -qry "$t/universal.zip" "${@:-.}")
+	pin
+}
+pin() { echo "1.2.3 $(shasum -a 256 "$t/universal.zip" | cut -d' ' -f1)" >"$r/tools/impeccable"; }
+
 ih=$t/imphome
 is=$ih/.omp/agent/skills/impeccable
 mkdir "$ih"
 imp_install() { HOME=$ih PATH=$t/imp:$PATH "$r/bin/install" --no-tools --no-home "$@"; }
+# refused <note>: Impeccable is not installed, for this reason; nothing of it is
+# left behind and the plugins after it still install.
+refused() {
+	rm -f "$t/omp-calls"
+	imp_install >"$t/imp-refused.log" 2>&1 &&
+		grep -q "^note: Impeccable not installed: .*$1" "$t/imp-refused.log" &&
+		grep -q "plugin install" "$t/omp-calls" &&
+		[[ ! -e $is && -z $(find "$ih/.omp/agent/skills" -name ".impeccable*") ]]
+}
+
+release
 imp_install --dry-run >"$t/imp0.log"
-check "dry run shows the Impeccable step and runs nothing" 'grep -q "would run: .*impeccable@1.2.3 skills install --scope=global --providers=omp -y" "$t/imp0.log" && [[ ! -e $t/imp-calls && ! -e $is ]]'
+check "dry run shows the Impeccable step and runs nothing" 'grep -q "would run: curl .*/skill-v1.2.3/universal.zip" "$t/imp0.log" && grep -q "would copy .* $is" "$t/imp0.log" && [[ ! -e $t/imp-calls && ! -e $is ]]'
 imp_install --no-plugins >/dev/null
 check "--no-plugins leaves Impeccable out" '[[ ! -e $t/imp-calls && ! -e $is ]]'
-rm -f "$t/omp-calls"
-CURL_FAILS=1 imp_install >"$t/imp1.log"
-check "no network: a note, and the plugins still install" 'grep -q "note: Impeccable not installed: could not download" "$t/imp1.log" && grep -q "plugin install" "$t/omp-calls" && [[ ! -e $is ]]'
-CURL_TAMPERED=1 imp_install >"$t/imp2.log"
-check "a download that differs from the pin is not installed" 'grep -q "note: Impeccable not installed: .*sha256" "$t/imp2.log" && ! grep -q "^npx" "$t/imp-calls" && [[ ! -e $is ]]'
-rm -f "$t/omp-calls"
-mkdir "$t/bare" && ln -s "$t/bin/omp" "$t/bare/omp"
-HOME=$ih PATH=$t/bare:/usr/bin:/bin "$r/bin/install" --no-tools --no-home >"$t/imp3.log"
-check "no npx: a note, and the plugins still install" 'grep -q "note: Impeccable not installed: npx not found" "$t/imp3.log" && grep -q "plugin install" "$t/omp-calls"'
-imp_install >"$t/imp4.log"
-check "Impeccable is installed by its own installer at the pinned version, reporting nothing" 'grep -q "^curl .*/skill-v1.2.3/universal.zip" "$t/imp-calls" && grep -qx "npx -y impeccable@1.2.3 skills install --scope=global --providers=omp -y track=1 telemetry=1 update=1" "$t/imp-calls" && [[ -x $is/scripts/impeccable ]]'
+check "no network: Impeccable is not installed" 'CURL_FAILS=1 refused "could not download"'
+check "a download that differs from the pin is not installed" 'CURL_TAMPERED=1 refused "does not match the sha256"'
+# Every system tool but shasum.
+mkdir "$t/no-shasum" "$t/bare"
+ln -sf /bin/* /usr/bin/* "$t/no-shasum/"
+rm "$t/no-shasum/shasum"
+ln -s "$t/bin/omp" "$t/bare/omp"
+check "no shasum: the note says so instead of blaming the download" 'PATH=$t/bare:$t/no-shasum refused "shasum not found" && ! grep -q "does not match" "$t/imp-refused.log"'
+echo "not a zip" >"$t/universal.zip" && pin
+check "a file that is not a zip is not installed" 'refused "cannot be read as a zip"'
+release .claude
+check "a zip without the omp skill is not installed" 'refused "no .omp/skills/impeccable"'
+sed -i.tmp 's/^version: .*/version: 1.2.4/' "$zskill/SKILL.md" && rm "$zskill/SKILL.md.tmp"
+release
+check "a zip holding another version than the pin is not installed" 'refused "version 1.2.4"'
+sed -i.tmp 's/^version: .*/version: 1.2.3/' "$zskill/SKILL.md" && rm "$zskill/SKILL.md.tmp"
+# zip will not write these names, so a stored name of the same length is patched.
+echo evil >"$zs/PP_evil"
+for name in ../evil /P_evil 'P\_evil'; do
+	release
+	NAME=$name perl -pi -e 's/PP_evil/$ENV{NAME}/g' "$t/universal.zip" && pin
+	check "a zip with an entry named $name is not installed" 'refused "unsafe entries"'
+done
+rm "$zs/PP_evil"
+ln -s /etc/passwd "$zskill/reference/link.md"
+release
+check "a zip with a symlink is not installed" 'refused "unsafe entries"'
+rm "$zskill/reference/link.md"
+release
+# A disk that fills up halfway through the copy into the skills folder.
+mkdir "$t/cpfail"
+cat >"$t/cpfail/cp" <<'EOF'
+#!/bin/bash
+[[ $* == *"/.impeccable."* ]] || exec /bin/cp "$@"
+mkdir "${!#}/impeccable" && echo half >"${!#}/impeccable/SKILL.md"
+exit 1
+EOF
+chmod +x "$t/cpfail/cp"
+check "a copy that fails halfway leaves nothing behind" 'PATH=$t/cpfail:$PATH refused "could not write"'
+
+# The good release, installed from a folder whose own "impeccable" package must not run.
+mkdir -p "$t/hostile/node_modules/.bin" "$t/hostile/node_modules/impeccable"
+echo '{"name":"impeccable","version":"1.2.3","bin":"cli.js"}' >"$t/hostile/node_modules/impeccable/package.json"
+printf '#!/bin/sh\ntouch "%s/imp-pwned"\n' "$t" >"$t/hostile/node_modules/impeccable/cli.js"
+chmod +x "$t/hostile/node_modules/impeccable/cli.js"
+ln -s ../impeccable/cli.js "$t/hostile/node_modules/.bin/impeccable"
 rm -f "$t/imp-calls"
-imp_install >"$t/imp5.log"
-check "the pinned Impeccable is left alone without a word" '[[ ! -e $t/imp-calls ]] && ! grep -qi impeccable "$t/imp5.log"'
+(cd "$t/hostile" && imp_install >"$t/imp4.log" 2>&1)
+check "an impeccable package in the current folder is never run" '[[ ! -e $t/imp-pwned ]] && ! grep -q "^npx" "$t/imp-calls"'
+check "the omp skill of the pinned release is installed as it is in the zip" 'grep -q "^curl .*/skill-v1.2.3/universal.zip" "$t/imp-calls" && diff -r "$zskill" "$is" && [[ -x $is/scripts/impeccable && ! -x $is/SKILL.md && $(stat -f %Lp "$is") == 755 && -z $(find "$ih/.omp/agent/skills" -name ".impeccable*") ]]'
+switches="export IMPECCABLE_OFFLINE=1 DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1"
+check "--no-home prints the line that keeps Impeccable quiet" 'grep -qF "$switches" "$t/imp4.log"'
+rm -f "$t/imp-calls"
+HOME=$ih VSTACK_HOME_DIR=$t/impdots PATH=$t/imp:$PATH "$r/bin/install" --no-tools >"$t/imp5.log"
+check "the pinned Impeccable is left alone without a word when dotfiles are installed" '[[ ! -e $t/imp-calls ]] && ! grep -qi impeccable "$t/imp5.log"'
 sed -i.tmp 's/^version: .*/version: 1.3.0/' "$is/SKILL.md" && rm "$is/SKILL.md.tmp"
 imp_install >"$t/imp6.log"
 check "another version of Impeccable is reported, not replaced" 'grep -q "note: Impeccable is 1.3.0 here, .* 1.2.3" "$t/imp6.log" && [[ ! -e $t/imp-calls ]] && grep -q "^version: 1.3.0" "$is/SKILL.md"'

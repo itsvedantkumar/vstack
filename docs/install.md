@@ -15,7 +15,13 @@
 1. **omp setup.** Copies `omp/agent/` to `~/.omp/agent/` and `omp/projects/misc/` to `~/Projects/misc/`.
 2. **Dotfiles and scripts.** Copies `omp/home/` to your home folder, including `~/.zshrc`, `~/.gitconfig` and scripts in `~/.local/bin`. Put your git name and email in `~/.gitconfig.local`, and your own shell settings in `~/.zshrc.local`.
 3. **Tools.** Copies the mise config, runs `mise install`, installs Ghostty if it is missing, then runs `brew bundle`. That installs what is missing from the [Brewfile](../omp/tools/Brewfile) and upgrades what is outdated. A part you have no access to is skipped with a note.
-4. **Impeccable.** The `design` playbook hands the craft to [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0). Its own installer puts it in `~/.omp/agent/skills/impeccable`, at the version in [`tools/impeccable`](../tools/impeccable), and its program in `~/.impeccable`. This needs `npx`, which comes with Node. Another version you already have is reported, not replaced. The copied `~/.zshenv` turns off its update checks and usage reports.
+4. **Impeccable.** The `design` playbook hands the craft to [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0). This step downloads its release zip from GitHub, checks it against the version and sha256 in [`tools/impeccable`](../tools/impeccable), and copies the skill folder made for omp to `~/.omp/agent/skills/impeccable`. It runs nothing from the zip. If the download or a check fails, Impeccable is left out with a note and the install goes on. Another version you already have is reported, not replaced.
+   - **Its program** is not part of this step. The skill's launcher downloads it from the same GitHub project the first time it is used, checks it against a sha256 inside the skill, and keeps it in `~/.impeccable`.
+   - **Network use.** The copied `~/.zshenv` turns off its online design directions, usage reports and update checks. With `--no-home` that file is not copied, so add this line to your own `~/.zshenv` (the installer prints it too):
+
+     ```sh
+     export IMPECCABLE_OFFLINE=1 DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1
+     ```
 5. **Plugins.** Adds the marketplaces and plugins in [`plugins.json`](../omp/plugins.json). A plugin you already have in another version is reported, not changed.
 
 ## Backups
