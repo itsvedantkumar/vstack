@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 712 560" width="712" height="560" role="img" aria-labelledby="t d">
+<title id="t">How a session runs</title>
+<desc id="d">Seven steps from top to bottom: you ask, route, plan, you approve, build, check, report. Asking and approving are your turn; the rest is the agent's.</desc>
+<style>
+text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #b7c0cb; font-size: 26px; }
+.name { fill: #f0f3f6; font-weight: 600; }
+.you { fill: #f2b84b; }
+.key { font-size: 23px; }
+</style>
+<rect x="1" y="1" width="710" height="558" rx="14" fill="#171c23" stroke="#3a434e" stroke-width="2"/>
+<circle cx="43" cy="46" r="9" fill="#f2b84b"/><text class="key" x="76" y="54">Your turn</text>
+<circle cx="235" cy="46" r="8" fill="#171c23" stroke="#8793a1" stroke-width="3"/><text class="key" x="256" y="54">The agent’s turn</text>
+<path d="M43 112V508" stroke="#4a5563" stroke-width="3"/>
+<circle cx="43" cy="112" r="12" fill="#f2b84b"/>
+<text class="name you" x="76" y="121">You ask</text><text x="256" y="121">In plain words, no command to learn</text>
+<circle cx="43" cy="178" r="10" fill="#171c23" stroke="#8793a1" stroke-width="3"/>
+<text class="name" x="76" y="187">Route</text><text x="256" y="187">To the right project, if needed</text>
+<circle cx="43" cy="244" r="10" fill="#171c23" stroke="#8793a1" stroke-width="3"/>
+<text class="name" x="76" y="253">Plan</text><text x="256" y="253">Playbooks read, open choices asked</text>
+<circle cx="43" cy="310" r="12" fill="#f2b84b"/>
+<text class="name you" x="76" y="319">You approve</text><text x="256" y="319">The plan becomes the session’s goal</text>
+<circle cx="43" cy="376" r="10" fill="#171c23" stroke="#8793a1" stroke-width="3"/>
+<text class="name" x="76" y="385">Build</text><text x="256" y="385">Independent parts go to sub-agents</text>
+<circle cx="43" cy="442" r="10" fill="#171c23" stroke="#8793a1" stroke-width="3"/>
+<text class="name" x="76" y="451">Check</text><text x="256" y="451">Tests and a real run, then a review</text>
+<circle cx="43" cy="508" r="10" fill="#171c23" stroke="#8793a1" stroke-width="3"/>
+<text class="name" x="76" y="517">Report</text><text x="256" y="517">What changed, and the proof</text>
+</svg>

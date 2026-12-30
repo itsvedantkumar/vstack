@@ -1,0 +1,30 @@
+# Installing vstack
+
+`bin/install` is for a Mac. Install [omp](https://github.com/can1357/oh-my-pi), [Homebrew](https://brew.sh) and `jq` first. It can be run again at any time: identical files are left alone.
+
+```sh
+bin/install --dry-run     # print every action, change nothing
+bin/install               # everything below
+bin/install --no-home     # without dotfiles and scripts
+bin/install --no-tools    # without Homebrew, mise and Ghostty
+bin/install --no-plugins  # without omp plugins
+```
+
+## What each step does
+
+1. **omp setup.** Copies `omp/agent/` to `~/.omp/agent/` and `omp/projects/misc/` to `~/Projects/misc/`.
+2. **Dotfiles and scripts.** Copies `omp/home/` to your home folder, including `~/.zshrc`, `~/.gitconfig` and scripts in `~/.local/bin`. Put your git name and email in `~/.gitconfig.local`, and your own shell settings in `~/.zshrc.local`.
+3. **Tools.** Copies the mise config, runs `mise install`, installs Ghostty if it is missing, then runs `brew bundle`. That installs what is missing from the [Brewfile](../omp/tools/Brewfile) and upgrades what is outdated. A part you have no access to is skipped with a note.
+4. **Plugins.** Adds the marketplaces and plugins in [`plugins.json`](../omp/plugins.json). A plugin you already have in another version is reported, not changed.
+
+## Backups
+
+An existing file that differs is copied to `<file>.vstack-bak-<timestamp>` before it is replaced. Nothing is deleted. To go back, move the backup over the new file.
+
+## Afterwards
+
+- Install [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0) yourself, from its repository. The `design` playbook hands the craft to it, and it is not copied here; this setup keeps it in `~/.omp/agent/skills/impeccable`. The mirrored `~/.zshenv` turns off its update checks and usage reports.
+- Sign in to the tool servers you want with `/mcp` inside omp. GitHub, Vercel and Cloudflare are defined but off; `o2ctl mcp mount <name>` turns one on for a session.
+- Values written as `${...}` in `mcp.json` come from your environment, for example `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.
+- `setup-upgrade --schedule` upgrades Homebrew, mise and the plugins every Monday at 10:00, then runs `setup-doctor` and shows the result as a notification.
+- `setup-doctor` checks the tools the playbooks call. It also looks for this setup's own scheduled jobs, so some of its lines fail on another machine.

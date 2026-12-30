@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t d">
+<title id="t">vstack</title>
+<desc id="d">vstack: a working setup for the omp coding agent on a Mac. Beside it, the seven steps of a session: you ask, route, plan, you approve, build, check, report.</desc>
+<style>
+text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #b7c0cb; }
+.title { fill: #f0f3f6; font-size: 136px; font-weight: 700; letter-spacing: -3px; }
+.line { fill: #f0f3f6; font-size: 46px; }
+.parts { font-size: 33px; }
+.step { fill: #f0f3f6; font-size: 40px; font-weight: 600; }
+.you { fill: #f2b84b; }
+</style>
+<rect width="1280" height="640" fill="#171c23"/>
+<text class="title" x="78" y="234">vstack</text>
+<text class="line" x="84" y="322">A working setup for the</text>
+<text class="line" x="84" y="380">omp coding agent on a Mac</text>
+<text class="parts" x="84" y="472">Rules, playbooks, settings,</text>
+<text class="parts" x="84" y="516">tools and dotfiles</text>
+<path d="M850 104V536" stroke="#4a5563" stroke-width="4"/>
+<circle cx="850" cy="104" r="15" fill="#f2b84b"/>
+<text class="step you" x="892" y="118">You ask</text>
+<circle cx="850" cy="176" r="12" fill="#171c23" stroke="#8793a1" stroke-width="4"/>
+<text class="step" x="892" y="190">Route</text>
+<circle cx="850" cy="248" r="12" fill="#171c23" stroke="#8793a1" stroke-width="4"/>
+<text class="step" x="892" y="262">Plan</text>
+<circle cx="850" cy="320" r="15" fill="#f2b84b"/>
+<text class="step you" x="892" y="334">You approve</text>
+<circle cx="850" cy="392" r="12" fill="#171c23" stroke="#8793a1" stroke-width="4"/>
+<text class="step" x="892" y="406">Build</text>
+<circle cx="850" cy="464" r="12" fill="#171c23" stroke="#8793a1" stroke-width="4"/>
+<text class="step" x="892" y="478">Check</text>
+<circle cx="850" cy="536" r="12" fill="#171c23" stroke="#8793a1" stroke-width="4"/>
+<text class="step" x="892" y="550">Report</text>
+</svg>
