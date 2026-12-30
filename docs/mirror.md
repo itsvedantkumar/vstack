@@ -19,6 +19,7 @@ Only the list at the top of [`bin/sync`](../bin/sync) and the few paths named af
 - The home path becomes `__HOME__`; `bin/install` turns it back.
 - Header and environment values in the tool server settings become `${...}` placeholders.
 - Plugins are listed with their versions, not copied.
+- The Impeccable skill is left out: `bin/install` installs it from its author's release.
 
 ## What stops a leak
 

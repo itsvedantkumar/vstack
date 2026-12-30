@@ -3,7 +3,7 @@
 #
 #   bin/install --dry-run     print every action, change nothing
 #   bin/install               install
-#   bin/install --no-plugins  skip marketplace/npm plugin installs
+#   bin/install --no-plugins  skip Impeccable and marketplace/npm plugin installs
 #   bin/install --no-tools    skip mise, Ghostty, the control center and brew bundle
 #   bin/install --no-home     skip dotfiles and ~/.local/bin scripts
 #
@@ -136,6 +136,45 @@ if ((!plugins)); then
 	say "plugins skipped (--no-plugins)"
 	exit 0
 fi
+
+# Impeccable, the skill the `design` playbook hands its craft to. Its npm
+# installer fetches the newest skill whatever its own version, so it is given
+# the zip of the pinned release, checked against the sha256 in tools/impeccable.
+# It always writes to the real ~/.omp.
+install_impeccable() {
+	local version sum have tmp skill=$omp/agent/skills/impeccable npx=(npx)
+	if [[ $omp != "$HOME/.omp" ]]; then
+		say "Impeccable skipped: VSTACK_OMP_DIR is not ~/.omp and its installer would change the real setup"
+		return
+	fi
+	read -r version sum <"$repo/tools/impeccable"
+	if [[ -e $skill ]]; then
+		have=$(awk '/^version:/ {print $2; exit}' "$skill/SKILL.md" 2>/dev/null || true)
+		[[ $have == "$version" ]] || say "note: Impeccable is ${have:-an unknown version} here, this setup pins $version (to change it, move $skill away and re-run)"
+		return
+	fi
+	say "install Impeccable $version"
+	if ! command -v npx >/dev/null; then
+		# In the run that first installs mise, its Node is not on PATH yet.
+		if command -v mise >/dev/null; then
+			npx=(mise exec -- npx)
+		else
+			say "note: Impeccable not installed: npx not found; install Node, then re-run"
+			return
+		fi
+	fi
+	tmp=$(mktemp -d)
+	if ! run curl -fsSL -o "$tmp/universal.zip" "https://github.com/pbakaus/impeccable/releases/download/skill-v$version/universal.zip"; then
+		say "note: Impeccable not installed: could not download it; re-run to try again"
+	elif ((!dry)) && ! shasum -a 256 -c --status <<<"$sum  $tmp/universal.zip"; then
+		say "note: Impeccable not installed: the download does not match the sha256 in tools/impeccable"
+	elif ! run env DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1 IMPECCABLE_BUNDLE_PATH="$tmp/universal.zip" \
+		"${npx[@]}" -y "impeccable@$version" skills install --scope=global --providers=omp -y </dev/null; then
+		say "note: Impeccable not installed: its installer failed; re-run to try again"
+	fi
+	rm -rf "$tmp"
+}
+install_impeccable
 omp_bin=omp
 if [[ $omp != "$HOME/.omp" ]]; then
 	if [[ -z ${VSTACK_OMP_BIN:-} ]]; then

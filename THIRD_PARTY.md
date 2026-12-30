@@ -8,6 +8,12 @@
 | `omp/agent/skills/blast-radius/` | rewritten from pstack's `blast-radius` ([cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack)) | MIT |
 | `omp/agent/skills/grill-me/` | rewritten from `grill-me` in [mattpocock/skills](https://github.com/mattpocock/skills) | MIT |
 
+## Installed, not vendored (`tools/impeccable`)
+
+| Skill | Source | License |
+|---|---|---|
+| `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus | Apache-2.0 |
+
 ## Installed, not vendored (`omp/plugins.json`)
 
 | Plugin | Marketplace | License |
