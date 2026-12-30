@@ -2,13 +2,13 @@
 
 `bin/install` is for a Mac. Install [omp](https://github.com/can1357/oh-my-pi), [Homebrew](https://brew.sh) and `jq` first. It can be run again at any time: identical files are left alone.
 
-```sh
-bin/install --dry-run     # print every action, change nothing
-bin/install               # everything below
-bin/install --no-home     # without dotfiles and scripts
-bin/install --no-tools    # without Homebrew, mise and Ghostty
-bin/install --no-plugins  # without omp plugins
-```
+| Command | What it does |
+|---|---|
+| `bin/install --dry-run` | Prints every action, changes nothing |
+| `bin/install` | Everything below |
+| `bin/install --no-home` | Without dotfiles and scripts |
+| `bin/install --no-tools` | Without Homebrew, mise and Ghostty |
+| `bin/install --no-plugins` | Without omp plugins |
 
 ## What each step does
 
