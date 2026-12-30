@@ -1,6 +1,6 @@
 ---
 name: security-gate
-description: "Use as soon as work touches logins, sessions, passwords, API keys or secrets, user data, uploads, payments, permissions or rate limits — before building (list how it could be abused and what stops each) and again before shipping: the final gate for the user's own repos and live sites runs the installed audit skills (cdmx security-audit, cloudflare-security-audit, Trail of Bits fp-check/sharp-edges/insecure-defaults/supply-chain/differential-review) plus a live-site scanner pass, triages to confirmed/needs_validation/rejected, fixes with tests, and reports in plain language"
+description: "Use as soon as work touches logins, sessions, passwords, API keys or secrets, user data, uploads, payments, permissions or rate limits: before building, and again before shipping."
 ---
 
 # Security gate (own assets only)

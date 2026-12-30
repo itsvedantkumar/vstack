@@ -1,6 +1,6 @@
 ---
 name: build
-description: "Read before planning any feature or change, however small: \"add…\", \"make it do…\", \"I want a page/tool/script that…\", new options, endpoints, commands or integrations. Writes checks from the ask before code, builds test-first, handles errors, and proves the real flow end to end plus one failure case."
+description: "Read before planning any feature or change, however small: \"add…\", \"make it do…\", \"I want a page/tool/script that…\", new options, endpoints, commands or integrations."
 ---
 
 # Build

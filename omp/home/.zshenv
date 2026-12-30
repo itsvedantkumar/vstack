@@ -12,3 +12,6 @@ export PATH="$HOME/.local/bin:$PATH"
 # Agent-runtime shared secrets (Claude Code / Codex / OpenCode)
 [ -f "$HOME/.config/agents/secrets.env" ] && . "$HOME/.config/agents/secrets.env"
 
+
+# Impeccable (design skill, reviewed at 4.13.22): no remote directions, no usage reports, no update checks
+export IMPECCABLE_OFFLINE=1 DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1

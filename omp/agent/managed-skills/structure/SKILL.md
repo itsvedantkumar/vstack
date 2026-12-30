@@ -1,6 +1,6 @@
 ---
 name: structure
-description: "Read before planning a new project or answering a structural choice: \"start a new project\", \"how should this be organised\", \"should I use X or Y\" for a database, framework, hosting, storage or language, splitting or merging services, a large refactor. Maps what exists, picks the simplest design that works, names who owns what and how each part fails, and writes the decision down."
+description: "Read before planning a new project or answering a structural choice: \"start a new project\", \"how should this be organised\", \"should I use X or Y\" for a database, framework, hosting, storage or language, splitting or merging services, a large refactor."
 ---
 
 # Structure

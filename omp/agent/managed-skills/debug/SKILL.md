@@ -1,6 +1,6 @@
 ---
 name: debug
-description: "Read before planning or answering when something is broken or wrong, even when asked as a question: \"it's broken\", \"this number is wrong\", \"why does it…\", errors, crashes, flaky tests, wrong output, a page that won't load. Reproduces the bug, proves the cause with evidence, fixes it with a test that fails first, and searches for the same mistake elsewhere."
+description: "Read before planning or answering when something is broken or wrong, even when asked as a question: \"it's broken\", \"this number is wrong\", \"why does it…\", errors, crashes, flaky tests, wrong output, a page that won't load."
 ---
 
 # Debug
@@ -13,6 +13,7 @@ description: "Read before planning or answering when something is broken or wron
 ## 2. Find the cause, not the spot
 - One hypothesis at a time, each tested with the cheapest experiment: a print, a smaller input, `git bisect`, a debugger. Note what each experiment ruled out.
 - The cause is proven when you can explain the whole chain from cause to what the user saw, and changing the cause changes the symptom.
+- Several parts in a chain (browser, server, queue, database): record once what goes into and comes out of each boundary, and find the first place the data is wrong. When something similar works elsewhere, compare the two side by side before guessing.
 - A wrong number: recompute one case by hand from the raw data and compare step by step.
 
 ## 3. Fix with a test

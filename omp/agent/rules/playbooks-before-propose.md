@@ -6,4 +6,4 @@ agents: ["main"]
 interruptMode: always
 repeatMode: after-gap
 ---
-Before proposing: if this plan changes anything, `read skill://<name>` now for every matching playbook you have not read in this session (`build` for any feature or change however small, `debug`, `design`, `structure`, `speed`, `ship`, `security-gate`), fold the proof each demands into the plan's checks, then propose again. If you already read every matching one, propose again unchanged.
+Before proposing: if this plan changes anything, `read skill://<name>` now for every matching playbook you have not read in this session (`build` for any feature or change however small, `debug`, `design`, `repo`, `structure`, `speed`, `ship`, `security-gate`), fold the proof each demands into the plan's checks, then propose again. If you already read every matching one, propose again unchanged.

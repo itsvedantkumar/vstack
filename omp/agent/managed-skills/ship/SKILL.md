@@ -1,6 +1,6 @@
 ---
 name: ship
-description: "Read before planning a release or anything that runs unattended: \"deploy\", \"ship it\", \"is it live\", \"set up the checks\", CI, cron jobs and scheduled tasks, domains and DNS, environment variables, monitoring and alerts. Adds a gate before merge, checks the live thing after release, keeps a way back, and sets an alert for when it breaks."
+description: "Read before planning a release or anything that runs unattended: \"deploy\", \"ship it\", \"is it live\", \"set up the checks\", CI, cron jobs and scheduled tasks, domains and DNS, environment variables, monitoring and alerts."
 ---
 
 # Ship

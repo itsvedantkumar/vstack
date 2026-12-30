@@ -1,6 +1,6 @@
 ---
 name: speed
-description: "Read before planning work on something slow, heavy or costly: \"it's slow\", \"make it faster\", \"too heavy\", \"uses too much memory\", slow page loads, big bundles, long builds, high bills or token use. Measures first, sets a target number, fixes the biggest cause, and measures again the same way."
+description: "Read before planning work on something slow, heavy or costly: \"it's slow\", \"make it faster\", \"too heavy\", \"uses too much memory\", slow page loads, big bundles, long builds, high bills or token use."
 ---
 
 # Speed

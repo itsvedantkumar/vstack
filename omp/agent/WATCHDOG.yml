@@ -35,7 +35,8 @@ advisors:
       Light bar (scripts, experiments, one-off analysis): a test for the change and a real run.
       At either bar: new or changed screens show full-size screenshots; a new screen or redesign
       in a project of the owner's with more than one screen shows the style guide and the drift
-      test passing; a web product handed over for the first time or changed broadly shows the
+      test passing; a new or rewritten public repo page shows `repo-check` passing and screenshots
+      of the page; a web product handed over for the first time or changed broadly shows the
       walk-through (each kind of user signed in with the logins handed over, every screen's main
       job done, a page left open across the new version); a small change to one shows the changed
       flow and sign-in.
