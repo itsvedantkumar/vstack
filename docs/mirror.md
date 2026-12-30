@@ -2,11 +2,11 @@
 
 The real setup lives in `~/.omp`, a few dotfiles and `~/Projects/misc`. `bin/sync` copies it into `omp/`, so nothing under `omp/` is edited here.
 
-```sh
-bin/sync --dry-run   # build and scan the copy, print what would change
-bin/sync             # the same, then commit and push if something changed
-bin/schedule         # run it from launchd
-```
+| Command | What it does |
+|---|---|
+| `bin/sync --dry-run` | Builds and scans the copy, prints what would change |
+| `bin/sync` | The same, then commits and pushes if something changed |
+| `bin/schedule` | Runs it from launchd |
 
 ## Schedule
 
@@ -38,9 +38,9 @@ It runs sync and install against a made-up home folder in a temporary directory.
 
 What a session loads before the first prompt is sent again with every request, so its size is watched.
 
-```sh
-bin/context-cost           # tokens a fresh session starts with (one small model call)
-bin/context-cost --check   # also compare with tools/context-budget
-```
+| Command | What it does |
+|---|---|
+| `bin/context-cost` | Prints the tokens a fresh session starts with (one small model call) |
+| `bin/context-cost --check` | Also compares them with `tools/context-budget` |
 
 Going over the budget prints a warning and never fails. The size stays down by loading on demand: tool servers are off until needed, and procedures live in playbooks rather than in the working rules.

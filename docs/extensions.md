@@ -38,13 +38,13 @@ Everything stays in `~/.omp/voice/`, readable by you only and never mirrored. To
 }
 ```
 
-```sh
-voice refresh           # learn from what is new
-voice schedule          # refresh every Sunday at 20:00
-voice show              # print the profile
-voice status            # profile, versions, samples, schedule
-voice note "<change>"   # a correction for the next refresh
-voice rollback          # go back to the previous version
-```
+| Command | What it does |
+|---|---|
+| `voice refresh` | Learns from what is new |
+| `voice schedule` | Refreshes every Sunday at 20:00 |
+| `voice show` | Prints the profile |
+| `voice status` | Shows the profile, versions, samples and schedule |
+| `voice note "<change>"` | Adds a correction for the next refresh |
+| `voice rollback` | Goes back to the previous version |
 
 The log is `~/Library/Logs/voice.log`.
