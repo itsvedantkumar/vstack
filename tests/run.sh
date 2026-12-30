@@ -35,6 +35,21 @@ if [[ -f $own_rules ]]; then
 	check "tracked files outside omp/ match no local redaction rule" 'hits=$(cd "$src" && git ls-files -z -- . ":(exclude)omp" | bin/redact --check "$own_rules") && [[ -z $hits ]]'
 fi
 
+# The page: README.md names every mirrored playbook, and no link from the page
+# or docs/ to a file in this repository is dead.
+unnamed=""
+for s in "$src"/omp/agent/skills/*/SKILL.md "$src"/omp/agent/managed-skills/*/SKILL.md; do
+	grep -qF "(${s#"$src"/})" "$src/README.md" || unnamed+=" ${s#"$src"/}"
+done
+check "README names every mirrored playbook" '[[ -z $unnamed ]]'
+dead=""
+for f in "$src"/README.md "$src"/docs/*.md; do
+	while IFS= read -r link; do
+		[[ -e $(dirname "$f")/${link%%#*} ]] || dead+=" ${f#"$src"/}:$link"
+	done < <(grep -oE '\]\([^)[:space:]]+\)|(src|href)="[^"]+"' "$f" | sed -E 's/^\]\(//; s/\)$//; s/^(src|href)="//; s/"$//' | grep -vE '^([a-z][a-z0-9+.-]*:|#)')
+done
+check "no dead local link on the page or in docs/" '[[ -z $dead ]]'
+
 export HOME=$t/home
 export TMPDIR=$t/tmp
 mkdir -p "$HOME" "$TMPDIR"
