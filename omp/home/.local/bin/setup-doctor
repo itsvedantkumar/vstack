@@ -48,6 +48,23 @@ fi
 if [[ -x $HOME/.local/bin/occ && -f $HOME/.omp/agent/extensions/control-center.ts ]]; then ok "control center installed"
 else warn "control center not installed (run bin/control-center in the vstack checkout)"; fi
 
+# The design playbook hands its craft to this skill. The npm lookup is a
+# mention only: a new version is reviewed before it replaces the pinned one.
+impeccable=$HOME/.omp/agent/skills/impeccable
+if [[ ! -f $impeccable/SKILL.md ]]; then
+	fail "Impeccable skill missing (run bin/install in the vstack checkout)"
+elif ! DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1 "$impeccable/scripts/impeccable" --version >/dev/null 2>&1; then
+	fail "Impeccable does not answer --version ($impeccable/scripts/impeccable)"
+else
+	impeccable_v=$(awk '/^version:/ {print $2; exit}' "$impeccable/SKILL.md")
+	ok "Impeccable $impeccable_v"
+	impeccable_new=$(npm view impeccable version --fetch-retries=0 --fetch-timeout=10000 2>/dev/null)
+	if [[ -n $impeccable_new && $impeccable_new != "$impeccable_v" &&
+		$(printf '%s\n' "$impeccable_v" "$impeccable_new" | sort -V | tail -n 1) == "$impeccable_new" ]]; then
+		warn "Impeccable $impeccable_new is out (review it, then change tools/impeccable in vstack)"
+	fi
+fi
+
 # The weekly quota reaches the bar only through the `status` segment, which the
 # weekly-quota extension fills. omp honours segment lists for the custom preset
 # only and cuts left segments from the end when a tab is narrow, so `status`

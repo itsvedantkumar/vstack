@@ -8,14 +8,15 @@
 | `bin/install` | Everything below |
 | `bin/install --no-home` | Without dotfiles and scripts |
 | `bin/install --no-tools` | Without Homebrew, mise and Ghostty |
-| `bin/install --no-plugins` | Without omp plugins |
+| `bin/install --no-plugins` | Without Impeccable and omp plugins |
 
 ## What each step does
 
 1. **omp setup.** Copies `omp/agent/` to `~/.omp/agent/` and `omp/projects/misc/` to `~/Projects/misc/`.
 2. **Dotfiles and scripts.** Copies `omp/home/` to your home folder, including `~/.zshrc`, `~/.gitconfig` and scripts in `~/.local/bin`. Put your git name and email in `~/.gitconfig.local`, and your own shell settings in `~/.zshrc.local`.
 3. **Tools.** Copies the mise config, runs `mise install`, installs Ghostty if it is missing, then runs `brew bundle`. That installs what is missing from the [Brewfile](../omp/tools/Brewfile) and upgrades what is outdated. A part you have no access to is skipped with a note.
-4. **Plugins.** Adds the marketplaces and plugins in [`plugins.json`](../omp/plugins.json). A plugin you already have in another version is reported, not changed.
+4. **Impeccable.** The `design` playbook hands the craft to [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0). Its own installer puts it in `~/.omp/agent/skills/impeccable`, at the version in [`tools/impeccable`](../tools/impeccable), and its program in `~/.impeccable`. This needs `npx`, which comes with Node. Another version you already have is reported, not replaced. The copied `~/.zshenv` turns off its update checks and usage reports.
+5. **Plugins.** Adds the marketplaces and plugins in [`plugins.json`](../omp/plugins.json). A plugin you already have in another version is reported, not changed.
 
 ## Backups
 
@@ -23,7 +24,6 @@ An existing file that differs is copied to `<file>.vstack-bak-<timestamp>` befor
 
 ## Afterwards
 
-- Install [Impeccable](https://github.com/pbakaus/impeccable) (Apache-2.0) yourself, from its repository. The `design` playbook hands the craft to it, and it is not copied here; this setup keeps it in `~/.omp/agent/skills/impeccable`. The mirrored `~/.zshenv` turns off its update checks and usage reports.
 - Sign in to the tool servers you want with `/mcp` inside omp. GitHub, Vercel and Cloudflare are defined but off; `o2ctl mcp mount <name>` turns one on for a session.
 - Values written as `${...}` in `mcp.json` come from your environment, for example `export GITHUB_AUTHORIZATION="Bearer $(gh auth token)"`.
 - `setup-upgrade --schedule` upgrades Homebrew, mise and the plugins every Monday at 10:00, then runs `setup-doctor` and shows the result as a notification.

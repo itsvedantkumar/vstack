@@ -101,11 +101,12 @@ for f in "${files[@]}"; do
 	[[ -f $agent/$f ]] || die "missing $agent/$f"
 	cp "$agent/$f" "$out/agent/$f"
 done
+# The impeccable skill is someone else's work and bin/install installs it (tools/impeccable): never mirrored.
 # occ's launcher and extension are written by `occ install` (bin/control-center) with this machine's paths: never read.
 for d in "${dirs[@]}"; do
 	[[ -d $agent/$d ]] || die "missing $agent/$d"
 	mkdir -p "$out/agent/$d"
-	rsync -a --exclude '.DS_Store' --exclude '*.bak*' --exclude '/control-center.ts' "$agent/$d/" "$out/agent/$d/"
+	rsync -a --exclude '.DS_Store' --exclude '*.bak*' --exclude '/control-center.ts' --exclude '/impeccable/' "$agent/$d/" "$out/agent/$d/"
 done
 # The ~/Projects/misc layout (category READMEs and .omp/AGENTS.md only).
 if [[ -d $projects/misc ]]; then

@@ -131,6 +131,9 @@ for s in security-gate project-tab omp-config-guardrails new-skill; do
 	printf -- '---\nname: %s\nx-omp-provenance:\n  generator: manage_skill\n  sessions:\n    - 0000-session\n---\n\nbody\n' "$s" \
 		>"$a/managed-skills/$s/SKILL.md"
 done
+# Impeccable: installed by bin/install, so never mirrored.
+mkdir -p "$a/skills/impeccable/scripts"
+printf -- '---\nname: impeccable\nversion: 9.9.9\n---\n' >"$a/skills/impeccable/SKILL.md"
 echo '{"secret":"do-not-mirror"}' >"$a/sessions/-x/s.jsonl"
 echo "db" >"$a/agent.db"
 echo "private brief" >"$a/handoffs/brief.md"
@@ -190,6 +193,7 @@ check "control center launcher and extension are not mirrored" '[[ ! -e $h/.loca
 check "voice code is mirrored, voice data never is" '[[ -f $m/extensions/voice/index.ts && -x $h/.local/bin/voice && ! -e $r/omp/voice ]] && ! grep -rq voice-private-sentinel "$r/omp"'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
+check "Impeccable is not mirrored, the skills beside it are" '[[ ! -e $m/skills/impeccable && -f $m/skills/cloudflare-security-audit/SKILL.md ]]'
 bf=$r/omp/tools/Brewfile
 check "Brewfile groups tools by category with descriptions" 'awk "/# ==== Security ====/{s=1} s&&/brew \"gitleaks\"/{f=1} END{exit !f}" "$bf" && grep -B1 "brew \"gitleaks\"" "$bf" | grep -q "Audit git repos" && grep -q "^tap \"acme/tap\"" "$bf"'
 check "Brewfile drops dependency libraries, keeps mapped tools" '! grep -q libfoo "$bf" && awk "/# ==== Code quality ====/{s=1} s&&/shellcheck/{f=1} END{exit !f}" "$bf"'
@@ -344,8 +348,76 @@ check "installs missing plugin as name@marketplace" '[[ $calls == *"plugin insta
 check "skips installed plugin, reports drift" '[[ $calls != *"fp-check@tob"* ]] && grep -q "fp-check@tob is 1.0.4" "$t/i4.log"'
 check "installs npm plugin pinned" '[[ $calls == *"plugin install omp-model-profile@0.2.4"* ]]'
 
+check "Impeccable is skipped for a non-default target" 'grep -q "Impeccable skipped" "$t/i4.log"'
+
 # A failing unattended run notifies; a manual one does not.
 unset VSTACK_OMP_DIR VSTACK_PROJECTS_DIR
+
+# --- Impeccable -------------------------------------------------------------
+# A home of its own, a stand-in download and an npx that installs what it is
+# given. The fixture pin replaces tools/impeccable, whose format is checked.
+check "the Impeccable pin is a version and a sha256" 'grep -qxE "[0-9]+\.[0-9]+\.[0-9]+ [0-9a-f]{64}" "$src/tools/impeccable"'
+echo "impeccable files" >"$t/universal.zip"
+echo "1.2.3 $(shasum -a 256 "$t/universal.zip" | cut -d' ' -f1)" >"$r/tools/impeccable"
+mkdir "$t/imp"
+cat >"$t/imp/curl" <<EOF
+#!/usr/bin/env bash
+echo "curl \$*" >>"$t/imp-calls"
+[[ -z \${CURL_FAILS:-} ]] || exit 6
+while [[ \$1 != -o ]]; do shift; done
+cp "$t/universal.zip" "\$2"
+[[ -z \${CURL_TAMPERED:-} ]] || echo more >>"\$2"
+EOF
+cat >"$t/imp/npx" <<EOF
+#!/usr/bin/env bash
+echo "npx \$* track=\$DO_NOT_TRACK telemetry=\$IMPECCABLE_NO_TELEMETRY update=\$IMPECCABLE_NO_UPDATE_CHECK" >>"$t/imp-calls"
+cmp -s "\$IMPECCABLE_BUNDLE_PATH" "$t/universal.zip" || exit 1
+s=\$HOME/.omp/agent/skills/impeccable
+mkdir -p "\$s/scripts"
+printf -- '---\nname: impeccable\nversion: 1.2.3\n---\n' >"\$s/SKILL.md"
+printf '#!/bin/sh\necho "impeccable 1.2.3"\n' >"\$s/scripts/impeccable"
+chmod +x "\$s/scripts/impeccable"
+EOF
+# npm says what the newest release is.
+printf '#!/usr/bin/env bash\n[[ -n ${NPM_LATEST:-} ]] || exit 1\necho "$NPM_LATEST"\n' >"$t/imp/npm"
+chmod +x "$t/imp/curl" "$t/imp/npx" "$t/imp/npm"
+ih=$t/imphome
+is=$ih/.omp/agent/skills/impeccable
+mkdir "$ih"
+imp_install() { HOME=$ih PATH=$t/imp:$PATH "$r/bin/install" --no-tools --no-home "$@"; }
+imp_install --dry-run >"$t/imp0.log"
+check "dry run shows the Impeccable step and runs nothing" 'grep -q "would run: .*impeccable@1.2.3 skills install --scope=global --providers=omp -y" "$t/imp0.log" && [[ ! -e $t/imp-calls && ! -e $is ]]'
+imp_install --no-plugins >/dev/null
+check "--no-plugins leaves Impeccable out" '[[ ! -e $t/imp-calls && ! -e $is ]]'
+rm -f "$t/omp-calls"
+CURL_FAILS=1 imp_install >"$t/imp1.log"
+check "no network: a note, and the plugins still install" 'grep -q "note: Impeccable not installed: could not download" "$t/imp1.log" && grep -q "plugin install" "$t/omp-calls" && [[ ! -e $is ]]'
+CURL_TAMPERED=1 imp_install >"$t/imp2.log"
+check "a download that differs from the pin is not installed" 'grep -q "note: Impeccable not installed: .*sha256" "$t/imp2.log" && ! grep -q "^npx" "$t/imp-calls" && [[ ! -e $is ]]'
+rm -f "$t/omp-calls"
+mkdir "$t/bare" && ln -s "$t/bin/omp" "$t/bare/omp"
+HOME=$ih PATH=$t/bare:/usr/bin:/bin "$r/bin/install" --no-tools --no-home >"$t/imp3.log"
+check "no npx: a note, and the plugins still install" 'grep -q "note: Impeccable not installed: npx not found" "$t/imp3.log" && grep -q "plugin install" "$t/omp-calls"'
+imp_install >"$t/imp4.log"
+check "Impeccable is installed by its own installer at the pinned version, reporting nothing" 'grep -q "^curl .*/skill-v1.2.3/universal.zip" "$t/imp-calls" && grep -qx "npx -y impeccable@1.2.3 skills install --scope=global --providers=omp -y track=1 telemetry=1 update=1" "$t/imp-calls" && [[ -x $is/scripts/impeccable ]]'
+rm -f "$t/imp-calls"
+imp_install >"$t/imp5.log"
+check "the pinned Impeccable is left alone without a word" '[[ ! -e $t/imp-calls ]] && ! grep -qi impeccable "$t/imp5.log"'
+sed -i.tmp 's/^version: .*/version: 1.3.0/' "$is/SKILL.md" && rm "$is/SKILL.md.tmp"
+imp_install >"$t/imp6.log"
+check "another version of Impeccable is reported, not replaced" 'grep -q "note: Impeccable is 1.3.0 here, .* 1.2.3" "$t/imp6.log" && [[ ! -e $t/imp-calls ]] && grep -q "^version: 1.3.0" "$is/SKILL.md"'
+git -C "$r" checkout -q -- tools/impeccable
+
+# setup-doctor on that home, with the system tools only: its other checks fail
+# here and are not looked at.
+doctor() { (HOME=$ih XDG_STATE_HOME=$ih/state PATH=$t/imp:/usr/bin:/bin "$src/omp/home/.local/bin/setup-doctor" 2>&1 || true) | grep -i impeccable; }
+check "doctor accepts a working Impeccable, also when npm does not answer" '[[ $(doctor) == "ok    Impeccable 1.3.0" ]]'
+check "doctor mentions a newer Impeccable without failing" 'd=$(NPM_LATEST=1.10.0 doctor) && grep -q "^warn .*1\.10\.0" <<<"$d" && ! grep -q "^FAIL" <<<"$d"'
+check "doctor does not call an older release newer" '! grep -q "^warn" <<<"$(NPM_LATEST=1.2.9 doctor)"'
+printf '#!/bin/sh\nexit 1\n' >"$is/scripts/impeccable"
+check "doctor fails when the launcher does not answer" 'grep -q "^FAIL .*--version" <<<"$(doctor)" && grep -q "Impeccable" "$ih/state/setup/doctor.txt"'
+rm -rf "$is"
+check "doctor fails when Impeccable is missing" 'grep -q "^FAIL .*Impeccable.* missing" <<<"$(doctor)"'
 rm -f "$r/.git/vstack-last-sync"
 echo 'echo ops@private.dev' >>"$HOME/.local/bin/wt"
 if "$r/bin/sync" --scheduled >"$t/sync8.log" 2>&1; then fail "scheduled sync with an email fails"; fi

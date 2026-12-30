@@ -38,7 +38,7 @@ To leave your dotfiles and tools alone, use `bin/install --no-tools --no-home`. 
 | [Tools](omp/tools) and [dotfiles](omp/home) | Homebrew and mise lists; zsh, git, starship, Ghostty |
 | [Folder layout](omp/projects/misc) | Where work without a repository goes |
 
-`design` hands the craft to [Impeccable](https://github.com/pbakaus/impeccable), which is not copied here: [install it yourself](docs/install.md#afterwards).
+`design` hands the craft to [Impeccable](https://github.com/pbakaus/impeccable), a skill by Paul Bakaus. It is not copied here: `bin/install` [installs it](docs/install.md#what-each-step-does) at a fixed version.
 
 Passwords, keys and sessions are not copied here, and every sync is scanned for secrets: [how the mirror works](docs/mirror.md).
 
