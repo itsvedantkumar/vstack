@@ -132,7 +132,8 @@ mkdir -p "$a/skills/cloudflare-security-audit/deps"
 echo 'location: "/Users/x/local"' >"$a/skills/cloudflare-security-audit/deps/scan-deps.test.cjs"
 echo "scan" >"$a/skills/cloudflare-security-audit/deps/scan-deps.cjs"
 # A reserved domain (RFC 2606) is never a real address, so it must not stop the sync.
-echo "git config user.email fixture@example.invalid" >"$a/skills/cloudflare-security-audit/fixture.sh"
+printf '%s\n' "git config user.email fixture@example.invalid" "Write to t@example.com." "git@github.com:a/b.git" "pkg@1.2.3" \
+	>"$a/skills/cloudflare-security-audit/fixture.sh"
 for s in security-gate project-tab omp-config-guardrails new-skill; do
 	printf -- '---\nname: %s\nx-omp-provenance:\n  generator: manage_skill\n  sessions:\n    - 0000-session\n---\n\nbody\n' "$s" \
 		>"$a/managed-skills/$s/SKILL.md"
@@ -246,17 +247,29 @@ for scanner in gitleaks betterleaks; do
 done
 sed -i.tmp '$d' "$HOME/.zshrc" && rm "$HOME/.zshrc.tmp"
 
-echo "mail me at someone@gmail.com" >>"$a/RULES.md"
-if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
-sed -i.tmp '$d' "$a/RULES.md" && rm "$a/RULES.md.tmp"
+# Addresses that only look like an allowed one are real domains, or could be.
+for address in someone@gmail.com me@mail.b2c.dev me@example.invalid.attacker.dev me@example.invalid-corp.dev \
+	me@example.com.au me@example.community me@users.noreply.github.com.attacker.dev git@private.dev; do
+	echo "$address" >"$a/rules/mail.md"
+	if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then
+		fail "email blocks sync: $address"
+	else
+		check "email blocks sync: $address" 'grep -q "error: email address in mirror" "$t/sync4.log"'
+	fi
+done
+rm "$a/rules/mail.md"
 
-echo "see /Users/someone/notes" >"$a/skills/cloudflare-security-audit/deps/other.test.cjs"
-if "$r/bin/sync" --dry-run >"$t/sync-home.log" 2>&1; then
-	fail "a home path in any other file blocks sync"
-else
-	check "a home path in any other file blocks sync" 'grep -q "error: absolute home path in mirror" "$t/sync-home.log"'
-fi
-rm "$a/skills/cloudflare-security-audit/deps/other.test.cjs"
+mkdir -p "$a/skills/other/deps"
+for f in cloudflare-security-audit/deps/other.test.cjs other/deps/scan-deps.test.cjs; do
+	echo "see /Users/someone/notes" >"$a/skills/$f"
+	if "$r/bin/sync" --dry-run >"$t/sync-home.log" 2>&1; then
+		fail "a home path blocks sync: $f"
+	else
+		check "a home path blocks sync: $f" 'grep -q "error: absolute home path in mirror" "$t/sync-home.log"'
+	fi
+	rm "$a/skills/$f"
+done
+rmdir "$a/skills/other/deps" "$a/skills/other"
 
 # A bare pattern has no rewrite: what matches it is left out (a skill as a
 # whole) and the rest still syncs. The mirror itself does not change here.
