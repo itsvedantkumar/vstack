@@ -198,7 +198,9 @@ forbidden=$(find "$out" -type f \( -name '*.bak*' -o -name '*.db' -o -name '*.db
 	-o -name '*.key' -o -name '*.pem' -o -name '*.sqlite' -o -name 'auth*.json' -o -name '.env*' \) -print)
 [[ -z $forbidden ]] || die "forbidden files in mirror: $forbidden"
 if grep -rInE '/(Users|home)/[A-Za-z0-9]' "$out"; then die "absolute home path in mirror"; fi
-if grep -rInoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z.]{2,}' "$out" | grep -vE '@(example\.(com|org|invalid)|users\.noreply\.github\.com)|:git@'; then
+# The whole domain is matched, so that one which only starts like an allowed domain is refused.
+if grep -rInoE '[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}' "$out" |
+	grep -vE '@(example\.(com|org|invalid)|users\.noreply\.github\.com)$|:git@(github|gitlab)\.com$'; then
 	die "email address in mirror"
 fi
 gitleaks dir --no-banner --redact -l warn "$out" || die "gitleaks found a leak or failed to run; nothing was written"
