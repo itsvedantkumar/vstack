@@ -32,7 +32,8 @@
       "args": [
         "secrets",
         "mcp"
-      ]
+      ],
+      "cwd": "__HOME__"
     }
   }
 }

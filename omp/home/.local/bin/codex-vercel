@@ -6,4 +6,5 @@ PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
 export AI_GATEWAY_API_KEY
 AI_GATEWAY_API_KEY="$(/usr/bin/security find-generic-password -a "$USER" -s codex-vercel-ai-gateway-api-key -w)"
 
-exec codex --profile vercel "$@"
+# Codex reads the key itself; the commands it runs do not get it.
+exec codex --profile vercel -c 'shell_environment_policy.exclude=["AI_GATEWAY_API_KEY"]' "$@"

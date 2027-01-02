@@ -2,9 +2,14 @@
 // Checks a repository's page against the repo standard.
 // node repo-check.mjs <dir> --kind app|tool|config [--remote owner/name] [--online]
 import { execFile, spawnSync } from 'node:child_process'
+import dns from 'node:dns'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import { BlockList, isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join, posix, resolve } from 'node:path'
+import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 
@@ -18,6 +23,9 @@ const TELL_WORDS = [
 const STOCK = ['roadmap', 'contributing', 'acknowledgements', 'acknowledgments', 'faq', 'features']
 const TIMEOUT_MS = 20_000
 const PARALLEL = 8
+const REDIRECTS_MAX = 20
+const FILE_MAX = 2 << 20
+const BADGE_MAX = 256 << 10
 
 // ---------- Markdown ----------
 
@@ -30,6 +38,8 @@ const DEFINITION = /^ {0,3}\[([^\]^][^\]]*)\]:[ \t]*(<[^>\n]*>|\S+)[^\n]*$/gm
 const TAG = /<\/?([a-z][a-z0-9-]*)((?:\s+[^\s=>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi
 const BARE_URL = /https?:\/\/[^\s<>"'`|\]]+/g
 const EMOJI = /(?![©®™\u2190-\u21ff])\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3|(?<![\w:]):[a-z][a-z0-9_+-]*:(?![\w:])/u
+
+const LIST_MARKER = /^(\s*)([-*+]|\d+[.)])(\s+)/
 
 const blank = (text) => text.replace(/[^\n]/g, ' ')
 const countWords = (text) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
@@ -45,13 +55,20 @@ function attributes(source) {
   return found
 }
 
+/** The column after white space that starts at the given column; tabs stop at every fourth. */
+function columnAfter(space, column = 0) {
+  for (const char of space) column += char === '\t' ? 4 - (column % 4) : 1
+  return column
+}
+
 /** Blanks code blocks, comments and front matter, keeping every offset. */
 function maskBlocks(source) {
   const fences = []
   const code = []
   let fence = null
   let comment = false
-  let list = false
+  // Content columns of the open list items, outermost first.
+  const items = []
   let previous = 'blank'
   const lines = source.split('\n')
   const matter = lines[0].trimEnd() === '---' ? lines.findIndex((line, i) => i > 0 && line.trimEnd() === '---') : -1
@@ -75,10 +92,25 @@ function maskBlocks(source) {
       if (previous !== 'code') previous = 'blank'
       return rest
     }
-    if (/^(?: {4}|\t)/.test(rest) && !list && previous !== 'text') {
+    const indent = columnAfter(/^\s*/.exec(rest)[0])
+    // A paragraph's next line may be indented less than its list item and still belong to it.
+    if (previous !== 'text' || !indent || LIST_MARKER.test(rest)) while (indent < items.at(-1)) items.pop()
+    if (indent - (items.at(-1) ?? 0) >= 4 && previous !== 'text') {
       previous = 'code'
       code[index] = rest
       return blank(rest)
+    }
+    // One line can open several items: "- - a".
+    let tail = rest
+    let column = 0
+    for (let marker; (marker = LIST_MARKER.exec(tail)); tail = tail.slice(marker[0].length)) {
+      const start = columnAfter(marker[1], column)
+      if (start - (items.at(-1) ?? 0) >= 4) break
+      const end = start + marker[2].length
+      column = columnAfter(marker[3], end)
+      // Wider space than that is code inside the item, which starts one column after the marker.
+      if (column - end > 4) column = end + 1
+      items.push(column)
     }
     const open = /^(?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:(`{3,})([^`]*)|(~{3,})(.*))$/.exec(rest)
     if (open) {
@@ -93,8 +125,6 @@ function maskBlocks(source) {
       comment = end < 0
       rest = rest.slice(0, start) + blank(rest.slice(start, comment ? undefined : end + 3)) + (comment ? '' : rest.slice(end + 3))
     }
-    if (/^\s{0,3}(?:[-*+]|\d+[.)])\s/.test(rest)) list = true
-    else if (/^\S/.test(rest)) list = false
     previous = 'text'
     return rest
   })
@@ -204,7 +234,7 @@ function parse(source) {
   const proseLines = prose.split('\n')
   const bareLines = bare.split('\n')
   const headings = htmlHeadings
-  const atx = /^(?:\s*>\s?)*\s{0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/
+  const atx = /^(?:(?:\s*>)+\s?)?\s{0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/
   bareLines.forEach((line, i) => {
     const match = atx.exec(proseLines[i])
     // The space before a trailing comment stays in GitHub's anchor, so the comment is cut from the source line.
@@ -237,7 +267,13 @@ const withAlt = (html) => html.replace(IMAGE, ' $1 ').replace(TAG, (tag, name, a
 // ---------- Repository ----------
 
 const names = (dir) => (existsSync(dir) ? readdirSync(dir) : [])
-const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '')
+/** The text of a file, or '' when there is none. A link to a device would never end. */
+function read(file) {
+  const stat = statSync(file, { throwIfNoEntry: false })
+  if (!stat) return ''
+  if (!stat.isFile() || stat.size > FILE_MAX) throw new Error(`${basename(file)} is not a regular file of at most ${FILE_MAX >> 20} MB`)
+  return readFileSync(file, 'utf8')
+}
 const isExternal = (url) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)
 const isFile = (path) => statSync(path).isFile()
 
@@ -260,6 +296,28 @@ function existsExactly(dir, path) {
   }
   return true
 }
+
+/** The files git tracks or has staged under `dir`, or null when `dir` is not in a git checkout. */
+function trackedFiles(dir, ...options) {
+  const { error, status, stdout, stderr } = spawnSync('git', ['-C', dir, 'ls-files', '-z', ...options], {
+    encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, LC_ALL: 'C' },
+  })
+  if (error?.code === 'ENOENT' || /not a git repository \(or any/.test(stderr)) return null
+  if (error || status !== 0) throw new Error(`git ls-files failed: ${error?.message ?? stderr.trim()}`)
+  return stdout.split('\0').filter(Boolean)
+}
+
+/** Tells whether a path is on GitHub: tracked, or a folder that holds a tracked file. Without git, every path is. */
+function trackedLookup(files) {
+  if (!files) return () => true
+  const paths = new Set(['.'])
+  for (const file of files) {
+    for (let path = file; !paths.has(path); path = posix.dirname(path)) paths.add(path)
+  }
+  return (path) => paths.has(path.replace(/\/$/, ''))
+}
+
+const licenceFiles = (dir) => names(dir).filter((name) => /^(?:licen[cs]e|copying|unlicense)(?:[.-].*)?$/i.test(name))
 
 function decode(text) {
   try {
@@ -296,7 +354,7 @@ function isBadge(url) {
 
 // ---------- Rules ----------
 
-function checkReadme(doc, readme, dir, kind, { project, self }, add) {
+function checkReadme(doc, readme, dir, kind, { project, self, inGit }, add) {
   const lines = doc.text.split('\n')
   const fault = (rule, line, message) => add(rule, readme, line, message)
   const local = (url) => !isExternal(url)
@@ -318,7 +376,7 @@ function checkReadme(doc, readme, dir, kind, { project, self }, add) {
     fault('visual-first-screen', 1, 'no image or code block in the first 60 lines')
   }
 
-  const licences = names(dir).filter((name) => /^(?:licen[cs]e|copying|unlicense)(?:[.-].*)?$/i.test(name))
+  const licences = licenceFiles(dir).filter(inGit)
   let licenceLinked = false
   const parsed = new Map([[readme, doc]])
   for (const { url, line } of [...doc.links, ...doc.images.filter((image) => !image.viaRef)]) {
@@ -334,6 +392,10 @@ function checkReadme(doc, readme, dir, kind, { project, self }, add) {
     if (file.startsWith('../../')) continue
     if (!existsExactly(dir, file)) {
       fault('link-dead-local', line, `${url} does not exist`)
+      continue
+    }
+    if (file !== readme && !inGit(file)) {
+      fault('link-dead-local', line, `${url} is on this disk but not in git`)
       continue
     }
     if (!anchor || anchor.endsWith('-ov-file') || !/\.(?:md|markdown)$|^readme$/i.test(file) || !isFile(join(dir, file))) continue
@@ -385,13 +447,16 @@ function sentences(doc, lastLine) {
   return paragraphs.flatMap((paragraph) => paragraph.join(' ').split(/(?<=[.!?]["')\]*_]*)\s+(?=["'([*_]*[\p{Lu}\p{N}])/u).map(countWords))
 }
 
-function checkRedaction(dir, add) {
+function checkRedaction(dir, readme, add) {
   const rules = process.env.REPO_CHECK_REDACTIONS ?? join(homedir(), '.config/vstack/redactions.tsv')
   const bin = process.env.REPO_CHECK_REDACT_BIN ?? join(homedir(), '.local/share/vstack-mirror/bin/redact')
   if (!existsSync(rules) || !existsSync(bin)) return
-  const files = spawnSync('git', ['-C', dir, 'ls-files', '-z', '--', '*.md'], { maxBuffer: 1 << 28 })
-  if (files.status !== 0 || !files.stdout.length) return
-  const { status, stdout } = spawnSync(bin, ['--check', rules], { cwd: dir, input: files.stdout, encoding: 'utf8', maxBuffer: 1 << 28 })
+  // Files not yet added count too: the check runs before the first push.
+  const files = trackedFiles(dir, '--cached', '--others', '--exclude-standard') ?? []
+  if (readme && !files.includes(readme)) add('redaction', readme, 1, 'not checked: git does not list it (no git repository here, or the file is ignored)')
+  const input = files.filter((file) => file.endsWith('.md') || file === readme).map((file) => `${file}\0`).join('')
+  if (!input) return
+  const { status, stdout } = spawnSync(bin, ['--check', rules], { cwd: dir, input, encoding: 'utf8', maxBuffer: 1 << 28 })
   // Its stderr is withheld: it could quote a rule.
   if (status !== 0) throw new Error(`the redact program failed (exit ${status})`)
   for (const file of stdout.split('\n').filter(Boolean)) add('redaction', file, 1, 'holds text the local redaction rules forbid')
@@ -406,8 +471,9 @@ async function runGh(args) {
 }
 
 const REMOTE_QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){
-  description homepageUrl usesCustomOpenGraphImage repositoryTopics(first:1){totalCount} releases(first:20){nodes{isDraft}}}}`
+  isPrivate description homepageUrl usesCustomOpenGraphImage repositoryTopics(first:1){totalCount} releases(first:20){nodes{isDraft}}}}`
 
+/** Checks the GitHub settings; returns whether the repository is private. */
 async function checkRemote(doc, dir, { kind, remote }, project, gh, add) {
   const [owner, name] = remote.split('/')
   const answer = await gh(['api', 'graphql', '-f', `query=${REMOTE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`])
@@ -422,12 +488,13 @@ async function checkRemote(doc, dir, { kind, remote }, project, gh, add) {
   const site = doc?.links.find((link) => link.line <= 40 && isProjectSite(link, project))
   if (!settings.homepageUrl && site) fault('homepage', `the website field is empty although the README links ${site.url}`)
   if (!settings.usesCustomOpenGraphImage) fault('social-preview', 'no custom social preview image')
-  if (kind === 'config') return
+  if (kind === 'config') return settings.isPrivate
   const community = ['', '.github', 'docs'].flatMap((folder) => names(join(dir, folder))).map((entry) => entry.toLowerCase())
   for (const file of ['SECURITY.md', 'CONTRIBUTING.md']) {
     if (!community.includes(file.toLowerCase())) add('community', file, 1, 'missing (looked in the root, .github/ and docs/)')
   }
   if (!settings.releases.nodes.some((release) => !release.isDraft)) fault('release', 'no release')
+  return settings.isPrivate
 }
 
 /** A link to this project's own demo or docs, not to somebody else's docs. */
@@ -438,24 +505,95 @@ function isProjectSite({ url, label }, project) {
   return named.test(label) || project.some((name) => name.length > 2 && squash(host).includes(name))
 }
 
-const NOT_PUBLIC = /^https?:\/\/(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|\[::1\]|(?:[\w-]+\.)*example\.(?:com|org|net)\b)/i
+const NOT_PUBLIC = /^https?:\/\/(?:[\w-]+\.)*(?:localhost|example\.(?:com|org|net))\b/i
 
-async function checkOnline(doc, readme, request, note, add) {
+// Loopback, private, shared, link-local and multicast ranges. IPv4 rules also match IPv4-mapped IPv6.
+const INTERNAL = new BlockList()
+for (const range of ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/3']) {
+  const [address, bits] = range.split('/')
+  INTERNAL.addSubnet(address, Number(bits), 'ipv4')
+}
+for (const [address, bits] of [['::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) INTERNAL.addSubnet(address, bits, 'ipv6')
+const isInternalAddress = (address) => INTERNAL.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')
+
+function isInternal(url) {
+  // URL writes every form of an IPv4 address as four decimal numbers.
+  const host = URL.parse(url)?.hostname.replace(/^\[|\]$/g, '') ?? ''
+  return NOT_PUBLIC.test(url) || (isIP(host) > 0 && isInternalAddress(host))
+}
+
+/** dns.lookup that refuses a name with an internal address, so the address checked is the one connected to. */
+function publicLookup(host, options, done) {
+  dns.lookup(host, { ...options, all: true }, (error, found) => {
+    if (error) return done(error)
+    if (found.some(({ address }) => isInternalAddress(address))) return done(Object.assign(new Error(`${host} has an internal address`), { internal: true }))
+    if (options.all) return done(null, found)
+    done(null, found[0].address, found[0].family)
+  })
+}
+
+/** One GET without following redirects. Node's fetch has no way to check the address it connects to. */
+function getPublic(url, { headers, signal }) {
+  return new Promise((done, fail) => {
+    const { get } = url.startsWith('https:') ? https : http
+    get(url, { headers: { accept: '*/*', 'accept-language': '*', ...headers }, signal, lookup: publicLookup }, (response) => {
+      const { location } = response.headers
+      done({ status: response.statusCode, headers: new Headers(location ? { location } : {}), body: Readable.toWeb(response) })
+    }).on('error', fail)
+  })
+}
+
+/** `privateRepo`: the checked repository's owner/name when it is private; GitHub answers 404 for it to strangers. */
+async function checkOnline(doc, readme, privateRepo, request, note, add) {
+  const isHidden = (url) => {
+    const slug = /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/?]+)/i.exec(url)?.[1]
+    return Boolean(slug && privateRepo) && slug.replace(/\.git$/i, '').toLowerCase() === privateRepo.toLowerCase()
+  }
   const badges = new Set(doc.images.filter((image) => isBadge(image.url)).map((image) => image.url.split('#')[0]))
   const targets = new Map()
   for (const { url, line } of [...doc.links, ...doc.images].sort((a, b) => a.line - b.line)) {
     const full = (url.startsWith('//') ? `https:${url}` : url).split('#')[0]
-    if (/^https?:\/\//i.test(full) && !NOT_PUBLIC.test(full) && !targets.has(full)) targets.set(full, line)
+    if (/^https?:\/\//i.test(full) && !isInternal(full) && !targets.has(full)) targets.set(full, line)
   }
   const visit = async (url) => {
-    const response = await request(url, {
-      redirect: 'follow',
+    const options = {
+      redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' },
-    })
-    if (badges.has(url)) return { status: response.status, svg: await response.text() }
-    await response.body?.cancel()
-    return { status: response.status }
+    }
+    let at = new URL(url).href
+    for (let hop = 0; hop <= REDIRECTS_MAX; hop++) {
+      if (isInternal(at)) return { refused: 'leads to an internal address' }
+      let response
+      try {
+        response = await request(at, options)
+      } catch (error) {
+        if (error.internal) return { refused: 'leads to an internal address' }
+        throw error
+      }
+      const { status, body } = response
+      const location = [301, 302, 303, 307, 308].includes(status) && response.headers.get('location')
+      if (location) {
+        await body?.cancel()
+        // Header text arrives as Latin-1, whatever the server wrote.
+        at = new URL(Buffer.from(location, 'latin1').toString(), at).href
+        if (!/^https?:/.test(at)) throw new Error('redirect to another protocol')
+        continue
+      }
+      if (!badges.has(url)) {
+        await body?.cancel()
+        return { status }
+      }
+      const chunks = []
+      let size = 0
+      for await (const chunk of body ?? []) {
+        size += chunk.length
+        if (size > BADGE_MAX) return { refused: `sent a badge of more than ${BADGE_MAX >> 10} KB` }
+        chunks.push(chunk)
+      }
+      return { status, svg: Buffer.concat(chunks).toString() }
+    }
+    throw new Error('too many redirects')
   }
   const results = []
   const queue = [...targets.keys()].entries()
@@ -464,9 +602,11 @@ async function checkOnline(doc, readme, request, note, add) {
     for (const [index, url] of queue) results[index] = [url, await visit(url).catch(() => visit(url)).catch(() => ({ status: 0 }))]
   }
   await Promise.all(Array.from({ length: PARALLEL }, worker))
-  for (const [url, { status, svg }] of results) {
+  for (const [url, { status, svg, refused }] of results) {
     const line = targets.get(url)
-    if ([401, 403, 429].includes(status)) note(`unverifiable: ${readme}:${line}: ${url} answered ${status}`)
+    if (refused) note(`unverifiable: ${readme}:${line}: ${url} ${refused}`)
+    else if ([401, 403, 429].includes(status)) note(`unverifiable: ${readme}:${line}: ${url} answered ${status}`)
+    else if (status === 404 && isHidden(url)) note(`unverifiable: ${readme}:${line}: ${url} answered 404 because the repository is private, or the page is missing`)
     else if (!status || status >= 400) add('link-dead-remote', readme, line, `${url} ${status ? `answered ${status}` : 'did not answer'}`)
     else if (svg) {
       const shown = svg.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ')
@@ -479,25 +619,32 @@ async function checkOnline(doc, readme, request, note, add) {
 /**
  * Returns the faults as { rule, file, line, message }. Faults about something
  * that has no line (a missing file, a GitHub setting) carry line 1.
- * `deps`: gh(args) returns stdout, fetch, note(line) gets the links nobody could verify.
+ * `deps`: gh(args) returns stdout, fetch gets one URL and follows no redirect, note(line) gets the links nobody could verify.
  */
-export async function checkRepo(dir, { kind, remote, online }, { gh = runGh, fetch: request = fetch, note = () => { } } = {}) {
+export async function checkRepo(dir, { kind, remote, online }, { gh = runGh, fetch: request = getPublic, note = () => { } } = {}) {
   const faults = []
   const add = (rule, file, line, message) => faults.push({ rule, file, line, message })
   const origin = gitRemote(dir)
   const self = [remote, origin.slug].filter(Boolean).map((name) => name.toLowerCase())
   const project = projectNames(dir, [remote?.split('/')[1], origin.name])
 
+  const tracked = trackedFiles(dir)
+  const inGit = trackedLookup(tracked)
+
   const readme = findReadme(dir)
   const doc = readme && parse(read(join(dir, readme)))
-  if (doc) checkReadme(doc, readme, dir, kind, { project, self }, add)
+  if (doc) checkReadme(doc, readme, dir, kind, { project, self, inGit }, add)
   else add('readme-missing', 'README.md', 1, 'no README')
-  if (!names(dir).some((name) => /^(?:licen[cs]e|copying|unlicense)(?:[.-].*)?$/i.test(name))) add('license', 'LICENSE', 1, 'no LICENSE file')
-  checkRedaction(dir, add)
-  if (remote) await checkRemote(doc, dir, { kind, remote }, project, gh, add)
-  if (online && doc) await checkOnline(doc, readme, request, note, add)
+  const licences = licenceFiles(dir)
+  if (!licences.some(inGit)) add('license', licences[0] ?? 'LICENSE', 1, licences.length ? `${licences[0]} is on this disk but not in git` : 'no LICENSE file')
+  checkRedaction(dir, readme, add)
+  const isPrivate = remote && (await checkRemote(doc, dir, { kind, remote }, project, gh, add))
+  if (online && doc) await checkOnline(doc, readme, isPrivate ? remote : null, request, note, add)
   return faults
 }
+
+/** The checked repository's text must not steer the terminal or start a line of its own. */
+const printable = (text) => text.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 async function main() {
   const usage = 'usage: node repo-check.mjs <dir> --kind app|tool|config [--remote owner/name] [--online]'
@@ -518,12 +665,12 @@ async function main() {
     return 2
   }
   try {
-    const faults = await checkRepo(dir, values, { note: console.log })
-    for (const { rule, file, line, message } of faults) console.log(`${rule}: ${file}:${line}: ${message}`)
+    const faults = await checkRepo(dir, values, { note: (line) => console.log(printable(line)) })
+    for (const { rule, file, line, message } of faults) console.log(printable(`${rule}: ${file}:${line}: ${message}`))
     if (!faults.length) console.log('ok')
     return faults.length ? 1 : 0
   } catch (error) {
-    console.error(`repo-check: ${error.message}`)
+    console.error(`repo-check: ${printable(error.message)}`)
     return 2
   }
 }

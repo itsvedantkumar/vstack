@@ -234,6 +234,26 @@ export function parseModelOutput(stdout: string): { profile: string; changes: st
 	return { profile: lines.slice(0, at).join("\n").trim(), changes };
 }
 
+/** The latest Sunday 20:00 (local time) at or before `now`: when this week's refresh fell due. */
+export function lastRefreshDue(now: Date): number {
+	const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay(), 20);
+	if (due > now) due.setDate(due.getDate() - 7);
+	return due.getTime();
+}
+
+/** False only when `pmset -g systemstate` shows a dark wake (no Graphics): the Mac sleeps again within seconds. Unreadable output counts as awake. */
+export function fullWake(systemstate: string): boolean {
+	const caps = systemstate.match(/^Current System Capabilities are:(.*)$/m);
+	return !caps || /\bGraphics\b/.test(caps[1]);
+}
+
+/** What omp said went wrong: its first stderr line that is not the startup note or progress, else its last line; at most 300 characters. */
+export function ompError(stderr: string): string {
+	const lines = stderr.split("\n").map(l => l.trim()).filter(Boolean);
+	const line = lines.find(l => !/^(?:Note:|Working\.\.\.|Retrying \()/.test(l)) ?? lines.at(-1) ?? "";
+	return line.slice(0, 300);
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Local time as YYYYMMDDTHHMMSS, the name of a saved version. */

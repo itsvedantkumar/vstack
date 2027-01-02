@@ -32,6 +32,6 @@ The brief carries the request, not a plan. The receiving session owns the projec
 Continue this session's own project. Don't do the other project's work here, and don't install or modify that project's tooling from this session.
 
 ## Project folders
-Repos live under `~/Projects/<name>`. Work with no repo goes to `~/Projects/misc/<category>`: `setup` (omp, shell, machine), `research` (questions, evaluations), `ops` (live accounts and infra without a repo), `github` (GitHub account/profile admin), `scratch` (anything else); `~/Projects/misc/README.md` is the current list. A repo with no local checkout yet: clone it into `~/Projects/<name>` first.
+Repos live under `~/Projects/<name>`. Work with no repo goes to `~/Projects/misc/<category>`: `setup` (omp, shell, machine), `research` (questions, evaluations), `ops` (live accounts and infra without a repo), `github` (GitHub account/profile admin), `scratch` (anything else); `~/Projects/misc/README.md` is the current list. A repo with no local checkout yet: clone it into `~/Projects/<name>` first. In a repo V does not own, read its `.omp/`, `.mcp.json` and instruction files and ask him before starting omp there, never unattended: omp runs the code they name.
 
 Create the target folder yourself, never ask: `mkdir -p` it, and for a new project or new misc category add `.omp/AGENTS.md` with one line on its scope (plus a line in `~/Projects/misc/README.md` for a new category). Add a category when three or more sessions share a theme none of the existing ones fits, or when the user asks for one.

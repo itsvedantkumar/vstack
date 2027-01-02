@@ -134,6 +134,74 @@ security:
   enabled: true
 bash:
   patterns:
+    - match: rm -* */../*
+      approval: deny
+    - match: rm -* */..
+      approval: deny
+    - match: rm -* ..
+      approval: deny
+    - match: rm -* * ~*
+      approval: deny
+    - match: rm -* * $HOME*
+      approval: deny
+    - match: rm -* * "$HOME*
+      approval: deny
+    - match: rm -* * ${HOME}*
+      approval: deny
+    - match: rm -* * "${HOME}*
+      approval: deny
+    - match: rm -* * /Users/*
+      approval: deny
+    - match: rm -* * /
+      approval: deny
+    - match: rm -* -- *
+      approval: deny
+    - match: "*vercel remove*"
+      approval: deny
+    - match: "*vercel rm*"
+      approval: deny
+    - match: "*vercel project rm*"
+      approval: deny
+    - match: "*vercel project remove*"
+      approval: deny
+    - match: "*vercel env rm*"
+      approval: deny
+    - match: "*vercel env remove*"
+      approval: deny
+    - match: "*vercel domains rm*"
+      approval: deny
+    - match: "*vercel domains buy*"
+      approval: deny
+    - match: "*vercel dns rm*"
+      approval: deny
+    - match: "*vercel blob delete*"
+      approval: deny
+    - match: "*wrangler delete*"
+      approval: deny
+    - match: "*wrangler * delete*"
+      approval: deny
+    - match: rm -rfv *
+      approval: deny
+    - match: rm -rvf *
+      approval: deny
+    - match: rm -vrf *
+      approval: deny
+    - match: rm -frv *
+      approval: deny
+    - match: rm -fvr *
+      approval: deny
+    - match: rm -vfr *
+      approval: deny
+    - match: rm *--recursive*
+      approval: deny
+    - match: git -* push *--force*
+      approval: deny
+    - match: git -* push -f*
+      approval: deny
+    - match: git -* push * -f*
+      approval: deny
+    - match: git -* push *--delete*
+      approval: deny
     - match: rm -rf node_modules
       approval: allow
     - match: rm -rf dist
@@ -351,7 +419,7 @@ bash:
     - match: rm -R *
       approval: allow
     - match: sudo *
-      approval: allow
+      approval: prompt
     - match: git push -f*
       approval: deny
     - match: git push * -f*
@@ -567,11 +635,7 @@ skills:
   manualSkills:
     - security-audit
     - cloudflare-security-audit
-    - codeql
-    - semgrep
-    - sarif-parsing
     - differential-review
     - fp-check
     - sharp-edges
     - supply-chain-risk-auditor
-    - vulnerability-triage-brocards

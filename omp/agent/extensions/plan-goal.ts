@@ -21,6 +21,10 @@ interface PendingGoal {
 export default function planGoal(pi: ExtensionAPI) {
 	const reviews = new Map<string, { title: string; planFilePath: string }>();
 	let pending: PendingGoal | undefined;
+	// Moves on at every loop start and end, so an attempt from before it gives up.
+	let generation = 0;
+	// The assistant's latest reply that no loop end has seen yet.
+	let reply: { stopReason?: string } | undefined;
 
 	pi.on("plan_review_requested", event => {
 		reviews.set(event.reviewId, { title: event.title, planFilePath: event.planFilePath });
@@ -36,15 +40,24 @@ export default function planGoal(pi: ExtensionAPI) {
 		};
 	});
 
+	pi.on("message_end", event => {
+		if (event.message.role === "assistant") reply = event.message;
+	});
+
 	pi.on("agent_start", () => {
+		generation++;
 		if (pending) pending.executionStarted = true;
 	});
 
 	pi.on("agent_end", (event, ctx) => {
-		if (!pending?.executionStarted || !ctx.sessionModes) return;
-		const last = event.messages.at(-1);
-		const interrupted = last?.role === "assistant" && last.stopReason === "aborted";
+		const ended = ++generation;
+		// An end without a new reply: the user stopped a wait on background work.
+		const interrupted = !reply || reply.stopReason === "aborted";
+		reply = undefined;
+		// With willContinue the run is only paused; its own end comes later.
+		if (event.willContinue || !pending?.executionStarted || !ctx.sessionModes) return;
 		const attempt = async (retriesLeft: number) => {
+			if (generation !== ended) return;
 			const goal = pending;
 			if (!goal || !ctx.sessionModes) return;
 			const modes = ctx.sessionModes.getState();
@@ -64,7 +77,7 @@ export default function planGoal(pi: ExtensionAPI) {
 			}
 			pending = undefined;
 			ctx.ui.notify("plan-goal: goal mode started for the approved plan", "info");
-			if (interrupted) return; // user stopped the run; goal waits for their next prompt
+			if (interrupted || generation !== ended) return; // user stopped the run; goal waits for their next prompt
 			pi.sendUserMessage(
 				"Goal mode is now on for the approved plan. Compare the plan file with what was actually done, finish anything outstanding, verify it end to end, and mark the goal complete only when every step is done and verified.",
 			);

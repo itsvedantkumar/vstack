@@ -19,7 +19,8 @@ fail() { printf 'FAIL  %s\n' "$1"; failures+=("$1"); }
 # Tools the skills, agents and scripts call by name.
 for tool in brew mise git gh jq omp claude codex node npm go cargo bun uv docker vercel wrangler \
 	gitleaks betterleaks trufflehog trivy osv-scanner semgrep nuclei nmap testssl.sh \
-	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep omp-tab voice; do
+	zizmor scorecard subfinder httpx govulncheck cargo-deny actionlint shellcheck ast-grep \
+	codeql checkov skillspector omp-tab voice; do
 	if command -v "$tool" >/dev/null; then ok "$tool"; else fail "$tool missing"; fi
 done
 
@@ -58,7 +59,8 @@ elif ! DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1 "$i
 else
 	impeccable_v=$(awk '/^version:/ {print $2; exit}' "$impeccable/SKILL.md")
 	ok "Impeccable $impeccable_v"
-	impeccable_new=$(npm view impeccable version --fetch-retries=0 --fetch-timeout=10000 2>/dev/null)
+	# From the home folder: npm would read the .npmrc of the one it is run in.
+	impeccable_new=$(cd && npm view impeccable version --fetch-retries=0 --fetch-timeout=10000 2>/dev/null)
 	if [[ -n $impeccable_new && $impeccable_new != "$impeccable_v" &&
 		$(printf '%s\n' "$impeccable_v" "$impeccable_new" | sort -V | tail -n 1) == "$impeccable_new" ]]; then
 		warn "Impeccable $impeccable_new is out (review it, then change tools/impeccable in vstack)"

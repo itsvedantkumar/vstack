@@ -2,13 +2,13 @@
 // Run through ~/.local/bin/voice; `voice` with no command prints the usage.
 //
 // Environment (tests and development): VOICE_DIR, VOICE_HISTORY_DB, VOICE_OMP_BIN,
-// VOICE_GH_BIN, VOICE_MODEL, VOICE_MODEL_TIMEOUT_MS, and VOICE_NOTIFY=0 to
-// silence notifications.
+// VOICE_GH_BIN, VOICE_MODEL, VOICE_MODEL_TIMEOUT_MS, VOICE_ONLINE_WAIT_MS,
+// VOICE_SLEEP_GAP_MS, and VOICE_NOTIFY=0 to silence notifications.
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type Collected, type Config, collect, type Item, type Source } from "./collect";
-import { checkChanges, checkProfile, parseModelOutput, stamp, typingStats, voiceDir } from "./lib";
+import { checkChanges, checkProfile, fullWake, lastRefreshDue, ompError, parseModelOutput, stamp, typingStats, voiceDir } from "./lib";
 
 const USAGE = `usage: voice <command>
   refresh [--force] [--dry-run] [--seed FILE] [--scheduled]
@@ -17,7 +17,7 @@ const USAGE = `usage: voice <command>
   status                profile, saved versions, samples, typing log and schedule
   note <text>           a correction the next refresh applies
   rollback [version]    restore a saved profile (default: the newest)
-  schedule              refresh weekly on Sunday at 20:00 via launchd
+  schedule              refresh weekly from Sunday 20:00 via launchd, retried hourly until it succeeds
   unschedule            stop the weekly refresh`;
 const CONFIG_EXAMPLE = '{"name": "Your Name", "site_dirs": ["~/site/content/posts"], "github_login": "you", "github_until": "2026-01-01"}';
 const LABEL = "com.itsvedantkumar.voice-refresh";
@@ -25,6 +25,10 @@ const MIN_ITEMS = 20;
 const CAPS: Record<Source, number> = { prompts: 70_000, site: 60_000, github: 30_000 };
 // Two model calls at most, so a lock older than this belongs to a run that died.
 const LOCK_STALE_MS = 60 * 60_000;
+// Written when a scheduled run fails. The job is hourly, so 23 hours means the same hour the next day.
+const FAILED = "last-failure";
+const RETRY_AFTER_FAILURE_MS = 23 * 60 * 60_000;
+const MODEL_HOST = "api.anthropic.com";
 // A one-turn run must not write to long-term memory or start the advisors.
 const OVERLAY = "mnemopi:\n  autoRetain: false\nadvisor:\n  enabled: false\n";
 
@@ -34,6 +38,13 @@ class Exit extends Error {
 		readonly code: number,
 	) {
 		super(message);
+	}
+}
+
+/** The run could not happen now; a scheduled one tries again at the next hour. */
+class Postponed extends Exit {
+	constructor(message: string) {
+		super(message, 1);
 	}
 }
 
@@ -99,6 +110,12 @@ function loadState(dir: string): State {
 	}
 }
 
+/** Records a completed check, which also ends the pause after a failed run. */
+function saveState(dir: string, state: State): void {
+	writePrivate(path.join(dir, "state.json"), JSON.stringify(state, null, 2));
+	fs.rmSync(path.join(dir, FAILED), { force: true });
+}
+
 /** versions/<stamp>.md, with -1, -2 … when a version was saved in the same second. */
 function newVersionPath(dir: string): string {
 	const versions = path.join(dir, "versions");
@@ -145,12 +162,38 @@ function lock(dir: string): () => void {
 				alive = false;
 			}
 		}
-		if (alive) throw new Exit("another refresh is running", 1);
+		if (alive) throw new Postponed("another refresh is running");
 		fs.rmSync(lockDir, { recursive: true, force: true });
 		fs.mkdirSync(lockDir);
 	}
 	fs.writeFileSync(pidFile, String(process.pid));
 	return () => fs.rmSync(lockDir, { recursive: true, force: true });
+}
+
+function systemState(): string {
+	try {
+		return Bun.spawnSync(["pmset", "-g", "systemstate"], { stdout: "pipe", stderr: "ignore" }).stdout.toString();
+	} catch {
+		// Without pmset the Mac counts as awake: a job that never runs is worse,
+		// and askModel still notices a sleep.
+		return "";
+	}
+}
+
+/** Waits for the network, which comes back some seconds after a wake. */
+async function online(): Promise<boolean> {
+	const waitMs = Number(process.env.VOICE_ONLINE_WAIT_MS) || 120_000;
+	const deadline = Date.now() + waitMs;
+	for (;;) {
+		try {
+			if (Bun.spawnSync(["nc", "-z", "-G", "5", MODEL_HOST, "443"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0) return true;
+		} catch {
+			// Without nc the model call itself reports what is wrong.
+			return true;
+		}
+		if (Date.now() >= deadline) return false;
+		await Bun.sleep(Math.min(5_000, waitMs / 10));
+	}
 }
 
 function typingLine(c: Collected): string {
@@ -207,20 +250,34 @@ async function askModel(dir: string, prompt: string): Promise<string> {
 		];
 		const timeoutMs = Number(process.env.VOICE_MODEL_TIMEOUT_MS) || 15 * 60_000;
 		const proc = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-		let timedOut = false;
-		const timer = setTimeout(() => {
-			timedOut = true;
-			proc.kill("SIGKILL");
-		}, timeoutMs);
+		const sleepGapMs = Number(process.env.VOICE_SLEEP_GAP_MS) || 30_000;
+		const tickMs = Math.min(1_000, timeoutMs);
+		const started = Date.now();
+		let last = started;
+		let stopped: "slept" | "timeout" | undefined;
+		const check = () => {
+			const now = Date.now();
+			// A tick this late means the process was frozen: the Mac slept and the connection is gone.
+			if (now - last >= tickMs + sleepGapMs) stopped ??= "slept";
+			else if (now - started >= timeoutMs) stopped ??= "timeout";
+			last = now;
+		};
+		const timer = setInterval(() => {
+			check();
+			if (stopped) proc.kill("SIGKILL");
+		}, tickMs);
 		// Read while it runs, so a large output never blocks the child.
 		const stdout = new Response(proc.stdout).text();
 		const stderr = new Response(proc.stderr).text();
 		const code = await proc.exited;
-		clearTimeout(timer);
+		clearInterval(timer);
+		if (code === 0) return await stdout;
+		// After a wake omp can give up on its dead connection before the next tick.
+		check();
 		// A child process that inherited the pipes may keep them open: do not wait for them.
-		if (timedOut) throw new Exit(`model call timed out after ${timeoutMs / 1000} s`, 1);
-		if (code !== 0) throw new Exit(`model call failed: ${firstLine(await stderr) || `omp exited ${code}`}`, 1);
-		return await stdout;
+		if (stopped === "slept") throw new Postponed("the Mac slept during the model call");
+		if (stopped === "timeout") throw new Exit(`model call timed out after ${timeoutMs / 1000} s`, 1);
+		throw new Exit(`model call failed: ${ompError(await stderr) || `omp exited ${code}`}`, 1);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
 	}
@@ -239,9 +296,20 @@ async function refresh(args: string[]): Promise<void> {
 		else throw new Exit(USAGE, 2);
 	}
 	const dir = voiceDir();
+	if (scheduled) {
+		// The job fires every hour: the week's refresh runs once, and a failed run waits a day.
+		if (loadState(dir).lastCheckAt >= lastRefreshDue(new Date())) return;
+		const failed = path.join(dir, FAILED);
+		if (fs.existsSync(failed) && Date.now() - fs.statSync(failed).mtimeMs < RETRY_AFTER_FAILURE_MS) return;
+	}
 	const cfg = loadConfig(dir);
 	if (seed !== undefined && !fs.existsSync(seed)) throw new Exit(`no seed file at ${seed}`, 2);
 	ensureDir(dir);
+	if (scheduled) {
+		// launchd also starts the job in a maintenance wake and in the first seconds after a wake.
+		if (!fullWake(systemState())) throw new Postponed("the Mac is not fully awake");
+		if (!(await online())) throw new Postponed("no network");
+	}
 	const unlock = lock(dir);
 	try {
 		for (const f of fs.readdirSync(dir)) if (f.startsWith(".work-")) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
@@ -269,7 +337,7 @@ async function refresh(args: string[]): Promise<void> {
 		const feedbackFile = path.join(dir, "feedback.md");
 		const newNote = fs.existsSync(feedbackFile) && fs.statSync(feedbackFile).mtimeMs > state.lastRefreshAt;
 		if (!force && current !== undefined && fresh === 0 && !newNote) {
-			writePrivate(path.join(dir, "state.json"), JSON.stringify({ ...state, lastCheckAt: now }, null, 2));
+			saveState(dir, { ...state, lastCheckAt: now });
 			log(`nothing new since ${new Date(state.lastRefreshAt).toISOString()}`);
 			return;
 		}
@@ -326,7 +394,7 @@ async function refresh(args: string[]): Promise<void> {
 		fs.renameSync(`${profileFile}.tmp`, profileFile);
 		const dropped = c.dropped;
 		const model = process.env.VOICE_MODEL || "anthropic/claude-opus-5-6";
-		writePrivate(path.join(dir, "state.json"), JSON.stringify({ lastRefreshAt: now, lastCheckAt: now, counts, dropped, model }, null, 2));
+		saveState(dir, { lastRefreshAt: now, lastCheckAt: now, counts, dropped, model });
 		appendPrivate(path.join(dir, "changes.log"), `## ${new Date(now).toISOString()}\n${changes.map(b => `- ${b}`).join("\n")}\n\n`);
 		log("profile updated:");
 		for (const b of changes) log(`- ${b}`);
@@ -410,8 +478,9 @@ function schedule(remove: boolean): void {
 	fs.mkdirSync(path.dirname(plist), { recursive: true });
 	fs.mkdirSync(path.dirname(logFile), { recursive: true });
 	const bin = path.join(home, ".local", "bin", "voice");
-	// A calendar job runs on wake when the Mac slept through its time. PATH is the
-	// current shell's, so bun, omp and gh resolve under launchd.
+	// Fires every hour, and on wake when the Mac slept through one; refresh
+	// --scheduled decides whether the week's refresh is due. PATH is the current
+	// shell's, so bun, omp and gh resolve under launchd.
 	fs.writeFileSync(
 		plist,
 		`<?xml version="1.0" encoding="UTF-8"?>
@@ -420,7 +489,7 @@ function schedule(remove: boolean): void {
 <dict>
 	<key>Label</key><string>${LABEL}</string>
 	<key>ProgramArguments</key><array><string>${xml(bin)}</string><string>refresh</string><string>--scheduled</string></array>
-	<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>
+	<key>StartCalendarInterval</key><dict><key>Minute</key><integer>0</integer></dict>
 	<key>StandardOutPath</key><string>${xml(logFile)}</string>
 	<key>StandardErrorPath</key><string>${xml(logFile)}</string>
 	<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(process.env.PATH ?? "")}</string></dict>
@@ -432,7 +501,7 @@ function schedule(remove: boolean): void {
 	if (lint.exitCode !== 0) throw new Exit(`invalid plist: ${firstLine(lint.stdout.toString() + lint.stderr.toString())}`, 1);
 	const boot = Bun.spawnSync(["launchctl", "bootstrap", domain, plist], { stdout: "pipe", stderr: "pipe" });
 	if (boot.exitCode !== 0) throw new Exit(`launchctl bootstrap failed: ${firstLine(boot.stderr.toString())}`, 1);
-	console.log(`loaded ${LABEL}: weekly on Sunday at 20:00, log ${logFile}`);
+	console.log(`loaded ${LABEL}: weekly from Sunday 20:00, tried every hour until one run succeeds, log ${logFile}`);
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -464,8 +533,17 @@ export async function main(argv: string[]): Promise<number> {
 		return 0;
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
+		if (scheduled && error instanceof Postponed) {
+			log(`postponed: ${reason}`);
+			return 0;
+		}
 		console.error(scheduled ? `${localIso()} error: ${reason}` : reason);
-		if (scheduled) notify(`voice refresh failed: ${firstLine(reason)}; see ~/Library/Logs/voice.log`, "voice");
+		if (scheduled) {
+			// First the notification: it must go out even when the folder cannot be written.
+			notify(`voice refresh failed: ${firstLine(reason)}; see ~/Library/Logs/voice.log`, "voice");
+			ensureDir(voiceDir());
+			writePrivate(path.join(voiceDir(), FAILED), `${localIso()} ${firstLine(reason)}\n`);
+		}
 		return error instanceof Exit ? error.code : 1;
 	}
 }

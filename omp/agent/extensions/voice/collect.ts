@@ -24,7 +24,7 @@ export type Collected = { items: Item[]; dropped: Record<Source, number>; warnin
 const TEMP_CWD = /^(?:\/private)?\/(?:tmp|var\/folders)\//;
 const GITHUB_PAGES = 5;
 const GITHUB_QUERY =
-	"query($login:String!,$cursor:String){user(login:$login){issueComments(first:100,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{body createdAt lastEditedAt url repository{owner{login}}}}}}";
+	"query($login:String!,$cursor:String){user(login:$login){issueComments(first:100,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{body createdAt lastEditedAt editor{login} url repository{isPrivate owner{login}}}}}}";
 
 export async function collect(cfg: Config, opts: { gh: string; historyDb: string; voiceDir: string }): Promise<Collected> {
 	const out: Collected = { items: [], dropped: { prompts: 0, site: 0, github: 0 }, warnings: [], typing: [] };
@@ -106,7 +106,14 @@ function site(dir: string, out: Collected): void {
 	}
 }
 
-type CommentNode = { body: string; createdAt: string; lastEditedAt: string | null; url: string; repository: { owner: { login: string } } };
+type CommentNode = {
+	body: string;
+	createdAt: string;
+	lastEditedAt: string | null;
+	editor: { login: string } | null;
+	url: string;
+	repository: { isPrivate: boolean; owner: { login: string } };
+};
 
 async function github(gh: string, login: string, until: string, out: Collected): Promise<void> {
 	let cursor: string | undefined;
@@ -130,7 +137,9 @@ async function github(gh: string, login: string, until: string, out: Collected):
 	}
 	for (const n of nodes) {
 		const comment = { body: n.body, createdAt: n.createdAt, lastEditedAt: n.lastEditedAt, owner: n.repository.owner.login };
-		if (!ownGithubComment(comment, login, until)) {
+		// The profile may quote these, so no private repository; and a maintainer can edit his comment.
+		const editedByOther = n.lastEditedAt && n.editor?.login.toLowerCase() !== login.toLowerCase();
+		if (n.repository.isPrivate || editedByOther || !ownGithubComment(comment, login, until)) {
 			out.dropped.github++;
 			continue;
 		}

@@ -130,6 +130,8 @@ cargo "cargo-llvm-cov"
 # ==== Uncategorized ====
 # Next-generation test runner for Rust
 brew "cargo-nextest"
+# Prevent cloud misconfigurations during build-time for IaC tools
+brew "checkov"
 # Cloudflare Tunnel client (formerly Argo Tunnel)
 brew "cloudflared"
 # Dependency Manager for PHP
@@ -154,9 +156,12 @@ brew "openjdk@17"
 brew "php@8.4"
 # Command-line tools for building and debugging Android apps
 cask "android-commandlinetools"
+# Semantic code analysis engine
+cask "codeql"
 # UI toolkit for building applications for mobile, web and desktop
 cask "flutter"
 go "github.com/toml-lang/toml-test/v2/cmd/toml-test"
 cargo "cargo-insta"
 cargo "cargo-public-api"
 cargo "just"
+uv "skillspector"

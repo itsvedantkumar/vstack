@@ -17,6 +17,8 @@ For each fact the change's safety depends on, get as far down this list as is ch
 
 Anything short of step 4 is reported as unproven.
 
+Running code is for code the owner or you wrote. Read a stranger's change first, and run it only in a container or virtual machine without the owner's files, keys or network.
+
 ## Steps
 1. Read the change: the diff, every symbol added, changed or removed, and what now behaves differently beyond what the diff spells out. Check history: `git log --oneline -20 -- <file>`, `git blame -L a,b <file>`, the PR discussion.
 2. Find the one fact it is safe because of. Most scary-looking changes are safe because of a single invariant; establish it and most risks fall away together.

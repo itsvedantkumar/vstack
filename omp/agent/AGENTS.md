@@ -45,7 +45,7 @@ The bar scales with risk, not with size:
 
 A change is done only when all of these apply:
 - **Proof:** a test that fails without the change, deterministic and consumer-visible; the project's typecheck, lint and tests green after the last edit; the changed behavior exercised for real (CLI run, browser for web UI, PTY for TUI); the full diff read as a hostile reviewer until a pass finds nothing.
-- **Screens:** anything I will look at follows `design`: a new page starts from finished designs I pick from, one style guide holds a product's screens together, and it is judged from full-size screenshots at phone width in WebKit as well as Chrome.
+- **Screens:** anything I will look at follows `design`: a new look starts with questions, inspirations from online and my voice message about them, and only then goes to `impeccable` as one full brief; one style guide holds a product's screens together, and it is judged from full-size screenshots at phone width in WebKit as well as Chrome.
 - **Handover:** before telling me a product is ready to use, do the walk-through in `build` section 4 on the real URL and put its list in the report.
 - **Independent review** (full bar only): one `reviewer` pass on the finished feature before merge; `blast-radius` for risky or cross-cutting changes. Its findings are fixed with tests; review again only when a fix itself changes login, key or permission code.
 - **Security** (full bar only): `security-gate` before shipping anything touching auth, sessions, secrets, infra, or dependencies.

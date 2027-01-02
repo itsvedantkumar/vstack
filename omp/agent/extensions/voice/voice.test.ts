@@ -9,8 +9,11 @@ import {
 	checkChanges,
 	checkProfile,
 	classifyKeys,
+	fullWake,
 	isDraftFile,
+	lastRefreshDue,
 	looksSecret,
+	ompError,
 	ownGithubComment,
 	ownPrompt,
 	ownTyping,
@@ -274,6 +277,37 @@ describe("parseModelOutput", () => {
 	});
 });
 
+describe("lastRefreshDue", () => {
+	test("is the latest Sunday 20:00 that has passed", () => {
+		expect(lastRefreshDue(new Date(2027, 0, 3, 19, 59))).toBe(new Date(2026, 11, 27, 20).getTime());
+		expect(lastRefreshDue(new Date(2027, 0, 3, 20, 0))).toBe(new Date(2027, 0, 3, 20).getTime());
+		expect(lastRefreshDue(new Date(2027, 0, 6, 9, 30))).toBe(new Date(2027, 0, 3, 20).getTime());
+	});
+});
+
+describe("fullWake", () => {
+	test("tells a dark wake from a full one; unreadable output counts as awake", () => {
+		const state = (caps: string) => `Current System Capabilities are: ${caps} \nCurrent Power State: 4\n`;
+		expect(fullWake(state("CPU Graphics Audio Network"))).toBe(true);
+		expect(fullWake(state("CPU Network"))).toBe(false);
+		expect(fullWake(state("None"))).toBe(false);
+		expect(fullWake("")).toBe(true);
+	});
+});
+
+describe("ompError", () => {
+	const note = "Note: plan.defaultOnStartup is ignored in print mode\nWorking...\n";
+	test("skips the startup note and progress lines", () => {
+		expect(ompError(`${note}Retrying (1/10): Couldn't connect\nError: fetch failed\n`)).toBe("Error: fetch failed");
+		expect(ompError(`${note}Model "x" not found\n\nRun omp models to list them\n`)).toBe('Model "x" not found');
+	});
+	test("falls back to the last progress line, and is never long", () => {
+		expect(ompError(`${note}Retrying (2/10): Couldn't connect\n`)).toBe("Retrying (2/10): Couldn't connect");
+		expect(ompError("")).toBe("");
+		expect(ompError("x".repeat(5000))).toHaveLength(300);
+	});
+});
+
 // ---------------------------------------------------------------- collect
 
 describe("collect", () => {
@@ -380,6 +414,34 @@ describe("collect", () => {
 		expect(fs.readFileSync(path.join(f.root, "gh.args"), "utf8")).toContain("login=tester");
 	});
 
+	test("drops GitHub comments from private repositories and those last edited by someone else", async () => {
+		const f = fixture(["continue"]);
+		const node = (body: string, more: object, isPrivate = false) => ({
+			body,
+			createdAt: "2026-01-05T10:00:00Z",
+			lastEditedAt: null,
+			editor: null,
+			url: `https://example.org/${body}`,
+			repository: { isPrivate, owner: { login: "other" } },
+			...more,
+		});
+		const edited = { lastEditedAt: "2026-01-06T10:00:00Z" };
+		const nodes = [
+			node("never edited at all", {}),
+			node("edited by himself later", { ...edited, editor: { login: "Tester" } }),
+			node("edited by a maintainer", { ...edited, editor: { login: "other" } }),
+			node("edited by a deleted account", edited),
+			node("from a private repository", {}, true),
+		];
+		const page = JSON.stringify({ data: { user: { issueComments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
+		fs.writeFileSync(path.join(f.root, "page.json"), page);
+		script(f.gh, `printf '%s\\n' "$@" >>"${f.root}/gh.args"; cat "${f.root}/page.json"`);
+		const r = await collect({ name: "Test", github_login: "tester", github_until: "2026-06-01" }, f.opts);
+		expect(r.items.filter(i => i.source === "github").map(i => i.text)).toEqual(["never edited at all", "edited by himself later"]);
+		expect(r.dropped.github).toBe(3);
+		expect(fs.readFileSync(path.join(f.root, "gh.args"), "utf8")).toMatch(/editor\{login\}.*repository\{isPrivate /);
+	});
+
 	test("reads at most 5 pages of GitHub comments", async () => {
 		const f = fixture(["continue"]);
 		const page = JSON.stringify({
@@ -429,13 +491,31 @@ printf '%s\\n' "$@" >"${stub}/argv-$n"
 pwd >"${stub}/cwd-$n"; ls -A >"${stub}/cwdls-$n"
 for a in "$@"; do case $a in @*) cp "\${a#@}" "${stub}/prompt-$n" ;; esac; done
 if [[ -f "${stub}/slow" ]]; then exec sleep 5; fi
-if [[ -f "${stub}/fail" ]]; then echo "model exploded" >&2; echo "more detail" >&2; exit 1; fi
+if [[ -f "${stub}/freeze" ]]; then
+	kill -STOP $PPID; (sleep 2; kill -CONT $PPID) >/dev/null 2>&1 &
+	case $(cat "${stub}/freeze") in hang) exec sleep 7 ;; fail) exit 1 ;; esac
+fi
+if [[ -f "${stub}/fail" ]]; then
+	printf '%s\\n' "Note: plan.defaultOnStartup is ignored in print mode" "Working..." "model exploded" "more detail" >&2
+	exit 1
+fi
 if [[ -f "${stub}/answer-$n" ]]; then cat "${stub}/answer-$n"; else cat "${stub}/answer"; fi`,
 	);
 	fs.writeFileSync(path.join(stub, "answer"), ANSWER);
 	for (const tool of ["launchctl", "plutil", "osascript"]) {
 		script(path.join(bin, tool), `printf '%s\\0' "$@" >>"${stub}/${tool}.args"; exit \${STUB_${tool.toUpperCase()}_EXIT:-0}`);
 	}
+	// The Mac is fully awake unless the file dark exists; the network is down for the first <offline> probes.
+	script(
+		path.join(bin, "pmset"),
+		`caps="CPU Graphics Audio Network"; [[ -f "${stub}/dark" ]] && caps="CPU Network"
+printf 'Current System Capabilities are: %s \\nCurrent Power State: 4\\n' "$caps"`,
+	);
+	script(
+		path.join(bin, "nc"),
+		`n=$(( $(cat "${stub}/probes" 2>/dev/null || echo 0) + 1 )); echo $n >"${stub}/probes"
+[[ $n -gt $(cat "${stub}/offline" 2>/dev/null || echo 0) ]]`,
+	);
 	const run = (args: string[], env: Record<string, string | undefined> = {}) => {
 		const merged: Record<string, string | undefined> = {
 			...process.env,
@@ -588,6 +668,7 @@ describe("voice refresh", () => {
 		expect(r.code).toBe(1);
 		expect(r.stderr).toContain("model exploded");
 		expect(r.stderr).not.toContain("more detail");
+		expect(r.stderr).not.toContain("Note:");
 		expect(c.read("profile.md")).toBe(PROFILE);
 	});
 
@@ -710,6 +791,103 @@ describe("voice refresh", () => {
 			"voice",
 		]);
 	});
+
+	test("--scheduled does nothing until the week's refresh is due", () => {
+		const c = cli();
+		fs.writeFileSync(c.file("state.json"), JSON.stringify({ lastCheckAt: Date.now() }));
+		expect(c.run(["refresh", "--scheduled"])).toEqual({ code: 0, stdout: "", stderr: "" });
+		expect(c.calls()).toBe(0);
+	});
+
+	test("--scheduled postpones in a dark wake", () => {
+		const c = cli();
+		fs.writeFileSync(path.join(c.stub, "dark"), "");
+		const r = c.run(["refresh", "--scheduled"], { VOICE_NOTIFY: undefined });
+		expect(r.code).toBe(0);
+		expect(r.stdout).toContain("postponed: the Mac is not fully awake");
+		expect(c.calls()).toBe(0);
+		expect(fs.existsSync(path.join(c.stub, "osascript.args"))).toBe(false);
+		expect(fs.existsSync(c.file("last-failure"))).toBe(false);
+	});
+
+	test("--scheduled waits for the network", () => {
+		const c = cli();
+		fs.writeFileSync(path.join(c.stub, "offline"), "1");
+		expect(c.run(["refresh", "--scheduled"], { VOICE_ONLINE_WAIT_MS: "4000" }).code).toBe(0);
+		expect(c.read("profile.md")).toBe(PROFILE);
+		expect(fs.readFileSync(path.join(c.stub, "probes"), "utf8").trim()).toBe("2");
+	});
+
+	test("--scheduled postpones when the network stays away", () => {
+		const c = cli();
+		fs.writeFileSync(path.join(c.stub, "offline"), "999");
+		const r = c.run(["refresh", "--scheduled"], { VOICE_ONLINE_WAIT_MS: "1" });
+		expect(r.code).toBe(0);
+		expect(r.stdout).toContain("postponed: no network");
+		expect(c.calls()).toBe(0);
+		expect(fs.existsSync(c.file("last-failure"))).toBe(false);
+	});
+
+	test("a model call cut by sleep is postponed, not failed", () => {
+		const c = cli();
+		fs.writeFileSync(path.join(c.stub, "freeze"), "hang");
+		const env = { VOICE_SLEEP_GAP_MS: "300", VOICE_NOTIFY: undefined };
+		const r = c.run(["refresh", "--scheduled"], env);
+		expect(r.code).toBe(0);
+		expect(r.stdout).toContain("postponed: the Mac slept during the model call");
+		expect(fs.existsSync(path.join(c.stub, "osascript.args"))).toBe(false);
+		expect(fs.existsSync(c.file("state.json"))).toBe(false);
+		expect(fs.existsSync(c.file("last-failure"))).toBe(false);
+		const manual = c.run(["refresh"], env);
+		expect(manual.code).toBe(1);
+		expect(manual.stderr).toContain("the Mac slept during the model call");
+	}, 15_000);
+
+	test("omp giving up on its own after a sleep is postponed; an answer that arrived is used", () => {
+		const c = cli();
+		const env = { VOICE_SLEEP_GAP_MS: "300" };
+		fs.writeFileSync(path.join(c.stub, "freeze"), "fail");
+		const r = c.run(["refresh", "--scheduled"], env);
+		expect(r.stdout).toContain("postponed: the Mac slept during the model call");
+		expect(fs.existsSync(c.file("last-failure"))).toBe(false);
+		fs.writeFileSync(path.join(c.stub, "freeze"), "answer");
+		expect(c.run(["refresh", "--scheduled"], env).code).toBe(0);
+		expect(c.read("profile.md")).toBe(PROFILE);
+	}, 15_000);
+
+	test("--scheduled refreshes again once last week's check is behind the due time", () => {
+		const c = cli();
+		fs.writeFileSync(c.file("state.json"), JSON.stringify({ lastCheckAt: Date.now() - 8 * 24 * 60 * 60_000 }));
+		expect(c.run(["refresh", "--scheduled"]).code).toBe(0);
+		expect(c.calls()).toBe(1);
+		expect(c.read("profile.md")).toBe(PROFILE);
+	});
+
+	test("--scheduled postpones while another refresh runs", () => {
+		const c = cli();
+		fs.mkdirSync(c.file(".lock"));
+		fs.writeFileSync(c.file(".lock/pid"), String(process.pid));
+		const r = c.run(["refresh", "--scheduled"]);
+		expect(r.code).toBe(0);
+		expect(r.stdout).toContain("postponed: another refresh is running");
+	});
+
+	test("a failed scheduled run is tried again a day later", () => {
+		const c = cli();
+		const fail = path.join(c.stub, "fail");
+		fs.writeFileSync(fail, "");
+		expect(c.run(["refresh", "--scheduled"]).code).toBe(1);
+		expect(mode(c.file("last-failure"))).toBe(0o600);
+		fs.rmSync(fail);
+		const calls = c.calls();
+		expect(c.run(["refresh", "--scheduled"]).code).toBe(0);
+		expect(c.calls()).toBe(calls);
+		const yesterday = new Date(Date.now() - 24 * 60 * 60_000);
+		fs.utimesSync(c.file("last-failure"), yesterday, yesterday);
+		expect(c.run(["refresh", "--scheduled"]).code).toBe(0);
+		expect(c.read("profile.md")).toBe(PROFILE);
+		expect(fs.existsSync(c.file("last-failure"))).toBe(false);
+	});
 });
 
 describe("voice show, note, rollback, status", () => {
@@ -776,14 +954,15 @@ describe("voice show, note, rollback, status", () => {
 });
 
 describe("voice schedule", () => {
-	test("loads a weekly Sunday 20:00 job and removes it again", () => {
+	test("loads an hourly job for the weekly refresh and removes it again", () => {
 		const c = cli();
 		const r = c.run(["schedule"]);
 		expect(r.code).toBe(0);
-		expect(r.stdout).toContain("weekly on Sunday at 20:00");
+		expect(r.stdout).toContain("weekly from Sunday 20:00");
 		const plist = path.join(c.home, "Library/LaunchAgents/com.itsvedantkumar.voice-refresh.plist");
 		const xml = fs.readFileSync(plist, "utf8");
-		expect(xml).toContain("<key>Weekday</key><integer>0</integer><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer>");
+		expect(xml).toContain("<key>StartCalendarInterval</key><dict><key>Minute</key><integer>0</integer></dict>");
+		expect(xml).not.toContain("Weekday");
 		expect(xml).toContain(`<string>${path.join(c.home, ".local/bin/voice")}</string><string>refresh</string><string>--scheduled</string>`);
 		expect(xml).toContain(path.join(c.home, "Library/Logs/voice.log"));
 		expect(xml).toContain("<key>PATH</key>");

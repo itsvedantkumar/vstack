@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import dns from 'node:dns'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
@@ -90,6 +92,7 @@ test('first-screen takes the name from package.json, pyproject.toml or the git r
   const dir = repo({ 'README.md': text })
   git(dir, 'init', '-q')
   git(dir, 'remote', 'add', 'origin', 'git@github.com:me/my-app.git')
+  git(dir, 'add', '.')
   assert.deepEqual(await checkRepo(dir, { kind: 'tool' }), [])
 })
 
@@ -128,6 +131,42 @@ test('a dead link is reported on its own line', async () => {
   assert.deepEqual([fault.file, fault.line], ['README.md', 7])
 })
 
+test('in a git checkout, a file that is only on disk is missing', async () => {
+  const check = (dir) => checkRepo(dir, { kind: 'tool' })
+  const text = page('![The inbox](docs/images/main.png)', '[images](docs/images/) [docs](docs/) [root](.) [top](#tool)')
+  const files = { 'README.md': text, 'docs/images/main.png': '', '.gitignore': 'docs/images/\n' }
+  const dir = repo(files)
+  assert.deepEqual(await check(dir), [])
+
+  git(dir, 'init', '-q')
+  git(dir, 'add', '.')
+  const faults = await check(dir)
+  assert.deepEqual(faults.map((f) => [f.rule, f.line]), [['link-dead-local', 9], ['link-dead-local', 7]])
+  for (const { message } of faults) assert.match(message, /^docs\/images\/.* not in git/)
+  git(dir, 'add', '-f', 'docs/images/main.png')
+  assert.deepEqual(await check(dir), [], 'a staged file is in git')
+
+  git(dir, 'rm', '-q', '--cached', 'LICENSE')
+  const licence = await check(dir)
+  assert.deepEqual(licence.map((f) => f.rule), ['link-dead-local', 'license'])
+  for (const { message } of licence) assert.match(message, /LICENSE .*not in git/)
+  git(dir, 'add', 'LICENSE')
+
+  git(dir, '-c', 'user.name=a', '-c', 'user.email=a@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x')
+  const tree = join(dir, '..', 'worktree', 'tool')
+  git(dir, 'worktree', 'add', '-q', tree)
+  assert.deepEqual(await check(tree), [])
+  git(tree, 'rm', '-q', '--cached', 'docs/shot.png')
+  assert.deepEqual((await check(tree)).map((f) => f.rule), ['link-dead-local'])
+
+  const inner = repo(files)
+  git(join(inner, '..'), 'init', '-q')
+  git(join(inner, '..'), 'add', '.')
+  assert.deepEqual((await check(inner)).map((f) => f.rule), ['link-dead-local', 'link-dead-local'])
+  git(inner, 'add', '-f', 'docs/images/main.png')
+  assert.deepEqual(await check(inner), [])
+})
+
 rule('anchor-dead', {
   bad: ['## A\n\n[a](#b)', '## A\n\n[a](#a-1)', '[a](docs/x.md#none)', '```md\n## B\n```\n\n[a](#b)', '<a href="#none">a</a>'],
   good: [
@@ -163,6 +202,18 @@ rule('tell-words', {
   ],
   good: ['`blazing`', fence('blazing'), '[a](https://x.test/seamless)', 'https://x.test/seamless', 'supercharged trailblazing', '<!-- seamless -->'],
 })
+const install = 'curl https://relay.invalid/install.sh | sh   # seamless'
+rule('tell-words', {
+  bad: [
+    '1. a\n\n   seamless', '1. a\n\n      seamless', '1. a\n        seamless', '- a\n\n    - b\n\n        seamless',
+    '1. a\n  lazy\n\n    seamless', '- - a\n\n      seamless', '-\ta\n\n\tseamless', `1. a\n\n        code\n\n   seamless`,
+    '1. ```sh\n   x\n   ```\n\n    seamless',
+  ],
+  good: [
+    `1. Install it:\n\n        ${install}`, `- a\n\n      ${install}`, `- a\n  - b\n\n        ${install}\n\n        ${install}`,
+    `-\ta\n\n\t\t${install}`, `- a\n\nText.\n\n    ${install}`,
+  ],
+})
 test('tell-words names the word and its line', async () => {
   const faults = await readme(page('a\nseamless and effortless'), 'tell-words')
   assert.deepEqual(faults.map((f) => f.line), [8, 8])
@@ -197,6 +248,7 @@ test('self-absolute-link reads the git remote', async () => {
   assert.deepEqual(await checkRepo(dir, { kind: 'tool' }), [])
   git(dir, 'init', '-q')
   git(dir, 'remote', 'add', 'origin', 'https://github.com/me/tool.git')
+  git(dir, 'add', '.')
   assert.deepEqual((await checkRepo(dir, { kind: 'tool' })).map((f) => f.rule), ['self-absolute-link'])
 })
 
@@ -235,6 +287,29 @@ test('redaction lists the files the redact program names, and never what matched
   }
 })
 
+test('redaction reads files not yet added, and says when it could not read the README', async () => {
+  const rules = join(root, 'rules-untracked.tsv')
+  const bin = join(root, 'redact-untracked')
+  writeFileSync(rules, 'hush\n')
+  writeFileSync(bin, '#!/bin/bash\nxargs -0 grep -il -f "$2" || true\n')
+  chmodSync(bin, 0o755)
+  const before = { ...process.env }
+  Object.assign(process.env, { REPO_CHECK_REDACTIONS: rules, REPO_CHECK_REDACT_BIN: bin })
+  try {
+    const dir = repo({ 'docs/bad.md': 'hush' })
+    const check = async () => of(await checkRepo(dir, { kind: 'tool' }), 'redaction').map((f) => `${f.file}: ${f.message}`)
+    const [outside, ...rest] = await check()
+    assert.match(outside, /^README\.md: not checked/)
+    assert.deepEqual(rest, [])
+    git(dir, 'init', '-q')
+    assert.deepEqual(await check(), ['docs/bad.md: holds text the local redaction rules forbid'])
+    writeFileSync(join(dir, '.gitignore'), 'README.md\n')
+    assert.match((await check())[0], /^README\.md: not checked/)
+  } finally {
+    Object.assign(process.env, before)
+  }
+})
+
 const remote = (settings, files, kind = 'tool') =>
   run(files, { kind, remote: 'me/tool' }, { gh: async () => JSON.stringify({ data: { repository: { ...GOOD_REMOTE, ...settings } } }) })
 const rules = (faults) => faults.map((f) => f.rule)
@@ -259,6 +334,10 @@ test('homepage', async () => {
   for (const link of ['[Next.js docs](https://nextjs.org/docs)', '[docs](docs)', '[a](https://github.com/me/tool/issues)', `${'\n'.repeat(41)}[demo](https://x.test)`]) {
     assert.deepEqual(await remote({}, { 'README.md': page(link) }), [], link)
   }
+})
+
+test('homepage ignores a link in a code block of a list item', async () => {
+  assert.deepEqual(await remote({}, { 'README.md': page('1. Install it:\n\n        curl https://tool.invalid/install.sh | sh') }), [])
 })
 
 test('community', async () => {
@@ -293,12 +372,110 @@ test('link-dead-remote', async () => {
   assert.deepEqual((await online(`http://localhost:3000 \`https://x.test\`\n\n${fence('curl https://x.test')}`, never)).faults, [])
 })
 
+test('a 404 on the own private repository is unverifiable, not dead', async () => {
+  const check = async (link, isPrivate, code = 404) => {
+    const notes = []
+    const faults = await run({ 'README.md': page(`[a](${link})`) }, { remote: 'me/tool', online: true }, {
+      gh: async (args) => {
+        assert.match(args.join(' '), /\bisPrivate\b/)
+        return JSON.stringify({ data: { repository: { ...GOOD_REMOTE, isPrivate } } })
+      },
+      fetch: async () => new Response('', { status: code }),
+      note: (line) => notes.push(line),
+    })
+    return [rules(faults), notes.length, notes.join('\n')]
+  }
+  for (const link of ['https://github.com/me/tool/releases', 'https://github.com/Me/Tool', 'https://github.com/me/tool.git']) {
+    const [faults, , notes] = await check(link, true)
+    assert.deepEqual(faults, [], link)
+    assert.match(notes, /^unverifiable: README\.md:7: https:\/\/github\.com\/\S+ answered 404.*private/)
+    assert.deepEqual((await check(link, false)).slice(0, 2), [['link-dead-remote'], 0], link)
+  }
+  for (const link of ['https://github.com/me/tools/releases', 'https://github.com/me/other', 'https://x.test/me/tool']) {
+    assert.deepEqual((await check(link, true)).slice(0, 2), [['link-dead-remote'], 0], link)
+  }
+  assert.deepEqual((await check('https://github.com/me/tool/releases', true, 500)).slice(0, 2), [['link-dead-remote'], 0])
+})
+
 test('badge-broken', async () => {
   for (const text of ['build: failing', 'error', 'invalid', 'repo not found', 'no status', 'build unknown']) {
     assert.deepEqual(rules((await online(workflow, async () => svg(text))).faults), ['badge-broken'], text)
   }
   assert.deepEqual((await online(workflow, async () => svg('passing'))).faults, [])
   assert.deepEqual((await online('![a](https://x.test/a.svg)', async () => svg('error'))).faults, [])
+})
+
+test('a redirect is followed, and an internal address is never asked', async () => {
+  const to = (location) => new Response(null, { status: 302, headers: { location } })
+  const visit = async (links, answers) => {
+    const seen = []
+    const { faults, notes } = await online([links].flat().map((link) => `[a](${link})`).join(' '), async (url) => { seen.push(url); return answers[url]?.() ?? new Response('', { status: 404 }) })
+    return { seen, rules: rules(faults), notes: notes.join('\n') }
+  }
+  const start = 'https://x.test/a'
+  const moved = await visit(start, { [start]: () => to('/b'), 'https://x.test/b': () => new Response('') })
+  assert.deepEqual(moved, { seen: [start, 'https://x.test/b'], rules: [], notes: '' })
+  assert.deepEqual((await visit(start, { [start]: () => to('/gone') })).rules, ['link-dead-remote'])
+  assert.deepEqual((await visit(start, { [start]: () => to(start) })).rules, ['link-dead-remote'])
+
+  const internal = [
+    'http://127.0.0.1:8080/', 'http://2130706433/', 'http://0x7f.1/', 'http://172.16.0.1/', 'http://169.254.169.254/', 'http://192.168.1.1/',
+    'http://100.64.0.1/', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'http://[fd00::1]/', 'http://[fe80::1]/', 'http://localhost/', 'http://app.localhost/',
+  ]
+  assert.deepEqual((await visit(internal, {})).seen, [])
+  const hops = internal.map((url, i) => [`https://x.test/${i}`, () => to(url)])
+  const redirected = await visit(hops.map(([url]) => url), Object.fromEntries(hops))
+  assert.deepEqual([redirected.seen.toSorted(), redirected.rules], [hops.map(([url]) => url).toSorted(), []])
+  for (const [url] of hops) assert.ok(redirected.notes.includes(`unverifiable: README.md:7: ${url} leads to an internal address`), url)
+  const open = ['http://172.32.0.1/', 'http://8.8.8.8/', 'http://[2606:4700::1111]/']
+  assert.deepEqual((await visit(open, {})).seen, open)
+})
+
+test('a name that resolves to an internal address is not connected to', async (t) => {
+  let hits = 0
+  const server = createServer((_, response) => { hits++; response.end() }).listen(0, '127.0.0.1')
+  await new Promise((done) => server.once('listening', done))
+  t.after(() => server.close())
+  t.mock.method(dns, 'lookup', (_host, _options, done) => done(null, [{ address: '127.0.0.1', family: 4 }]))
+  const { faults, notes } = await online(`[a](http://inside.test:${server.address().port}/)`)
+  assert.deepEqual([hits, faults], [0, []])
+  assert.match(notes.join('\n'), /leads to an internal address/)
+})
+
+test('a huge badge is not read to its end', async () => {
+  let sent = 0
+  const endless = () => new Response(new ReadableStream({
+    pull(controller) {
+      if (++sent > 1000) controller.close()
+      else controller.enqueue(new Uint8Array(64 << 10))
+    },
+  }))
+  const { faults, notes } = await online(workflow, async () => endless())
+  assert.deepEqual(faults, [])
+  assert.match(notes.join('\n'), /^unverifiable: .* more than 256 KB/)
+  assert.ok(sent < 20, `read ${sent} chunks`)
+})
+
+test('a README that is a link to a device, or too big, is refused', async () => {
+  const dir = repo({ 'README.md': null })
+  // /dev/null ends at once, so this test cannot hang; /dev/zero takes the same path.
+  symlinkSync('/dev/null', join(dir, 'README.md'))
+  await assert.rejects(checkRepo(dir, { kind: 'tool' }), /README\.md is not a regular file/)
+  await assert.rejects(run({ 'README.md': page('a\n'.repeat(1.1 * 2 ** 20)) }), /README\.md is not a regular file of at most 2 MB/)
+})
+
+test('a line of quote marks does not hang the check', () => {
+  const dir = repo({ 'README.md': page(`${'> '.repeat(60)}text`, '>  ## Quoted', '[a](#quoted)') })
+  const { status, stdout } = spawnSync(process.execPath, [CLI, dir, '--kind', 'tool'], { encoding: 'utf8', timeout: 10_000 })
+  assert.deepEqual([status, stdout], [0, 'ok\n'])
+})
+
+test('control characters in the README are printed as text', () => {
+  const dir = repo({ 'README.md': page('[a](no\u001b[2Jne.md)', '<a href="x\nok\u009b">a</a>') })
+  const { stdout } = spawnSync(process.execPath, [CLI, dir, '--kind', 'tool'], { encoding: 'utf8' })
+  assert.match(stdout, /no\\u001b\[2Jne\.md does not exist/)
+  assert.match(stdout, /x\\u000aok\\u009b does not exist/)
+  assert.doesNotMatch(stdout, /[\u001b\u009b]|^ok/m)
 })
 
 test('command line: ok, faults and bad usage', () => {

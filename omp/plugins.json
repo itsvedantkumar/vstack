@@ -31,18 +31,8 @@
       "scope": "user"
     },
     {
-      "id": "static-analysis@trailofbits",
-      "version": "1.5.1",
-      "scope": "user"
-    },
-    {
       "id": "supply-chain-risk-auditor@trailofbits",
       "version": "2.0.4",
-      "scope": "user"
-    },
-    {
-      "id": "vulnerability-triage-brocards@trailofbits",
-      "version": "0.1.3",
       "scope": "user"
     }
   ],
