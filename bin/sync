@@ -103,10 +103,12 @@ for f in "${files[@]}"; do
 done
 # The impeccable skill is someone else's work and bin/install installs it (tools/impeccable): never mirrored.
 # occ's launcher and extension are written by `occ install` (bin/control-center) with this machine's paths: never read.
+# scan-deps.test.cjs is an upstream test with made-up home paths, which the home-path check below refuses.
 for d in "${dirs[@]}"; do
 	[[ -d $agent/$d ]] || die "missing $agent/$d"
 	mkdir -p "$out/agent/$d"
-	rsync -a --exclude '.DS_Store' --exclude '*.bak*' --exclude '/control-center.ts' --exclude '/impeccable/' "$agent/$d/" "$out/agent/$d/"
+	rsync -a --exclude '.DS_Store' --exclude '*.bak*' --exclude '/control-center.ts' --exclude '/impeccable/' \
+		--exclude '/cloudflare-security-audit/deps/scan-deps.test.cjs' "$agent/$d/" "$out/agent/$d/"
 done
 # The ~/Projects/misc layout (category READMEs and .omp/AGENTS.md only).
 if [[ -d $projects/misc ]]; then
@@ -196,7 +198,7 @@ forbidden=$(find "$out" -type f \( -name '*.bak*' -o -name '*.db' -o -name '*.db
 	-o -name '*.key' -o -name '*.pem' -o -name '*.sqlite' -o -name 'auth*.json' -o -name '.env*' \) -print)
 [[ -z $forbidden ]] || die "forbidden files in mirror: $forbidden"
 if grep -rInE '/(Users|home)/[A-Za-z0-9]' "$out"; then die "absolute home path in mirror"; fi
-if grep -rInoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z.]{2,}' "$out" | grep -vE '@(example\.(com|org)|users\.noreply\.github\.com)|:git@'; then
+if grep -rInoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z.]{2,}' "$out" | grep -vE '@(example\.(com|org|invalid)|users\.noreply\.github\.com)|:git@'; then
 	die "email address in mirror"
 fi
 gitleaks dir --no-banner --redact -l warn "$out" || die "gitleaks found a leak or failed to run; nothing was written"

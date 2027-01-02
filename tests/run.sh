@@ -127,6 +127,12 @@ printf '#!/bin/sh\n' >"$a/skills/cloudflare-security-audit/run.sh"
 chmod +x "$a/skills/cloudflare-security-audit/run.sh"
 echo "skill" >"$a/skills/cloudflare-security-audit/SKILL.md"
 echo "x" >"$a/skills/cloudflare-security-audit/notes.bak-1"
+# Its upstream test file holds made-up home paths.
+mkdir -p "$a/skills/cloudflare-security-audit/deps"
+echo 'location: "/Users/x/local"' >"$a/skills/cloudflare-security-audit/deps/scan-deps.test.cjs"
+echo "scan" >"$a/skills/cloudflare-security-audit/deps/scan-deps.cjs"
+# A reserved domain (RFC 2606) is never a real address, so it must not stop the sync.
+echo "git config user.email fixture@example.invalid" >"$a/skills/cloudflare-security-audit/fixture.sh"
 for s in security-gate project-tab omp-config-guardrails new-skill; do
 	printf -- '---\nname: %s\nx-omp-provenance:\n  generator: manage_skill\n  sessions:\n    - 0000-session\n---\n\nbody\n' "$s" \
 		>"$a/managed-skills/$s/SKILL.md"
@@ -193,6 +199,7 @@ check "control center launcher and extension are not mirrored" '[[ ! -e $h/.loca
 check "voice code is mirrored, voice data never is" '[[ -f $m/extensions/voice/index.ts && -x $h/.local/bin/voice && ! -e $r/omp/voice ]] && ! grep -rq voice-private-sentinel "$r/omp"'
 check "misc layout mirrored without work files" '[[ -f $r/omp/projects/misc/README.md && -f $r/omp/projects/misc/scratch/.omp/AGENTS.md && ! -e $r/omp/projects/misc/scratch/work ]]'
 check "backups excluded" '[[ ! -e $m/skills/cloudflare-security-audit/notes.bak-1 ]]'
+check "the test file with made-up home paths is not mirrored, the code beside it is" '[[ ! -e $m/skills/cloudflare-security-audit/deps/scan-deps.test.cjs && -f $m/skills/cloudflare-security-audit/deps/scan-deps.cjs ]]'
 check "Impeccable is not mirrored, the skills beside it are" '[[ ! -e $m/skills/impeccable && -f $m/skills/cloudflare-security-audit/SKILL.md ]]'
 bf=$r/omp/tools/Brewfile
 check "Brewfile groups tools by category with descriptions" 'awk "/# ==== Security ====/{s=1} s&&/brew \"gitleaks\"/{f=1} END{exit !f}" "$bf" && grep -B1 "brew \"gitleaks\"" "$bf" | grep -q "Audit git repos" && grep -q "^tap \"acme/tap\"" "$bf"'
@@ -242,6 +249,14 @@ sed -i.tmp '$d' "$HOME/.zshrc" && rm "$HOME/.zshrc.tmp"
 echo "mail me at someone@gmail.com" >>"$a/RULES.md"
 if "$r/bin/sync" --dry-run >"$t/sync4.log" 2>&1; then fail "email blocks sync"; else pass "email blocks sync"; fi
 sed -i.tmp '$d' "$a/RULES.md" && rm "$a/RULES.md.tmp"
+
+echo "see /Users/someone/notes" >"$a/skills/cloudflare-security-audit/deps/other.test.cjs"
+if "$r/bin/sync" --dry-run >"$t/sync-home.log" 2>&1; then
+	fail "a home path in any other file blocks sync"
+else
+	check "a home path in any other file blocks sync" 'grep -q "error: absolute home path in mirror" "$t/sync-home.log"'
+fi
+rm "$a/skills/cloudflare-security-audit/deps/other.test.cjs"
 
 # A bare pattern has no rewrite: what matches it is left out (a skill as a
 # whole) and the rest still syncs. The mirror itself does not change here.
