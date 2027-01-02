@@ -41,7 +41,7 @@ Everything stays in `~/.omp/voice/`, readable by you only and never mirrored. To
 | Command | What it does |
 |---|---|
 | `voice refresh` | Learns from what is new |
-| `voice schedule` | Refreshes every Sunday at 20:00 |
+| `voice schedule` | Refreshes weekly from Sunday 20:00, at the first hour the Mac is awake and online |
 | `voice show` | Prints the profile |
 | `voice status` | Shows the profile, versions, samples and schedule |
 | `voice note "<change>"` | Adds a correction for the next refresh |
