@@ -4,7 +4,7 @@
 
 | Path | Source | License |
 |---|---|---|
-| `omp/agent/skills/cloudflare-security-audit/` | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) @ `c1c8a8c`, frontmatter name changed | MIT |
+| `omp/agent/skills/cloudflare-security-audit/` | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) @ `ff8913c`, frontmatter name changed, one test file left out | MIT |
 | `omp/agent/skills/blast-radius/` | rewritten from pstack's `blast-radius` ([cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack)) | MIT |
 | `omp/agent/skills/grill-me/` | rewritten from `grill-me` in [mattpocock/skills](https://github.com/mattpocock/skills) | MIT |
 
@@ -19,4 +19,4 @@
 | Plugin | Marketplace | License |
 |---|---|---|
 | `security-audit` | `cdmx-security` = [cdmx-in/security-review](https://github.com/cdmx-in/security-review) | MIT |
-| `fp-check`, `sharp-edges`, `differential-review`, `supply-chain-risk-auditor`, `static-analysis`, `vulnerability-triage-brocards` | `trailofbits` = [trailofbits/skills](https://github.com/trailofbits/skills) | CC BY-SA 4.0 |
+| `fp-check`, `sharp-edges`, `differential-review`, `supply-chain-risk-auditor` | `trailofbits` = [trailofbits/skills](https://github.com/trailofbits/skills) | CC BY-SA 4.0 |
