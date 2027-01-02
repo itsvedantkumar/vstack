@@ -13,6 +13,6 @@ export PATH="$HOME/.local/bin:$PATH"
 [ -f "$HOME/.config/agents/secrets.env" ] && . "$HOME/.config/agents/secrets.env"
 
 
-# Impeccable (design skill, reviewed at 4.13.22): no usage reports, no update checks. Its online library
+# Impeccable (design skill, reviewed at 4.13.24): no usage reports, no update checks. Its online library
 # of looks (impeccable.style) is on: the owner's decision, 30 December 2026, knowing the risk.
 export DO_NOT_TRACK=1 IMPECCABLE_NO_TELEMETRY=1 IMPECCABLE_NO_UPDATE_CHECK=1
